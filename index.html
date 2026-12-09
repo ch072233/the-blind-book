@@ -75,8 +75,18 @@ dialog::backdrop{background:#0009}
 .cnt{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:6px}
 .cnt div{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 10px}
 .cnt button{min-width:40px;padding:0}.cnt span{font-variant-numeric:tabular-nums;min-width:22px;text-align:center;font-weight:600}
-.ring{position:relative;width:230px;height:230px;margin:8px auto}
-.ring button{position:absolute;width:56px;height:44px;margin:-22px 0 0 -28px;font-weight:600;padding:0}
+.ring{position:relative;width:300px;height:300px;margin:8px auto;max-width:100%}
+#rmap{position:absolute;inset:38px;border-radius:50%;overflow:hidden;background:radial-gradient(circle,#4a5838,#2b3520);border:3px solid var(--line);z-index:0}
+#rmap .nomap{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:#e8e6da;font-size:13px;padding:30px}
+.ring button{position:absolute;width:52px;height:42px;margin:-21px 0 0 -26px;font-weight:700;padding:0;z-index:2;box-shadow:0 1px 4px #0005}
+.ring .nlab{position:absolute;left:50%;top:44px;transform:translateX(-50%);z-index:3;color:#fff;font:700 12px Barlow;text-shadow:0 1px 3px #000;pointer-events:none}
+.bl{position:relative;width:44px;height:48px;filter:drop-shadow(0 2px 3px #000a)}
+.wd{position:absolute;right:-10px;top:-8px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;display:grid;place-items:center;background:#777}
+.wd.g{background:#3f9a22}.wd.o{background:#d29a00}.wd.b{background:#c62d22}
+.ml2{position:absolute;top:50px;left:22px;transform:translateX(-50%);white-space:nowrap;color:#fff;font:700 14px Barlow,sans-serif;text-shadow:0 1px 3px #000,0 0 2px #000}
+.cmp{pointer-events:none;width:78px;height:78px;filter:drop-shadow(0 2px 4px #0008)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--mute);margin:8px 0}.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:14px;border-radius:50%;display:inline-block}
 .ring button.good{background:var(--good);border-color:var(--good);color:#fff}
 .ring button.bad{background:var(--bad);border-color:var(--bad);color:#fff}
 .ring .mid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;font-size:13px;color:var(--mute);width:100px}
@@ -264,12 +274,13 @@ function viewSpots(){
   <div class="grid">${list.map(({s,w,r,p})=>{const ng=r.k!=='g'&&!S.manual?nextGood(s):null;
   return`<div class="card">${miniRing(s,w)}<div><h3>${esc(s.name)}<span class="tag">${TYPES[s.type]||'Spot'}</span></h3>
   <div class="st"><span class="pill ${r.k}">${r.t}${w?' · '+windTxt(w):''}</span><span class="pill ${p.k}">${p.t}</span></div>
-  <div class="meta">${p.last?`Last sat ${agoDay(p.last)} · ${p.n30} in 30 days · ${p.total} total`:'No visits logged yet'}${ng?` · next good wind ${fmtHour(ng)}`:''}${hasLL(s)?'':' · not pinned on map'}</div></div>
+  <div class="meta">${p.last?`Last sat ${agoDay(p.last)} · ${p.n30} in 30 days · ${p.total} total`:'No visits logged yet'}${ng?` · next good wind ${fmtHour(ng)}`:''}${s.face!=null&&s.face!==''?' · faces '+dirName(+s.face):''}${hasLL(s)?'':' · not pinned on map'}</div></div>
   <div class="acts"><button class="pri" data-a="log" data-id="${esc(s.id)}">Log visit</button><button data-a="edit" data-id="${esc(s.id)}">Details</button></div></div>`}).join('')}</div>`;
 }
 function viewMap(){
   return`<div class="bar"><button class="pri" data-a="addmode" id="addmode">Add a spot on the map</button><button data-a="me">Show where I am</button></div>
-  <p class="note" id="mapnote">Pins are colored by the wind for each spot: green good, amber marginal, red bad, grey not set. The arrow shows which way the wind is blowing. Square pins are calling stands.</p><div id="lmap"></div>`;
+  <div class="legend"><span><i class="sw" style="background:#3f9a22"></i>Good wind</span><span><i class="sw" style="background:#d29a00"></i>Marginal</span><span><i class="sw" style="background:#c62d22"></i>Bad</span><span><i class="sw" style="background:#777"></i>Not set</span><span><i class="sw" style="background:#f2661c;border-radius:2px;opacity:.6"></i>Way the blind faces</span></div>
+  <p class="note" id="mapnote">The white arrow on each badge shows which way the wind is blowing. The compass in the corner shows north, which is always at the top of the map.</p><div id="lmap"></div>`;
 }
 const SAT='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const LBL='https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
@@ -278,13 +289,27 @@ function baseLayers(map){
   const lbl=L.tileLayer(LBL,{maxZoom:20,maxNativeZoom:18});
   const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
   L.control.layers({'Satellite':sat,'Road map':osm},{'Place names':lbl}).addTo(map);
+  addCompass(map);
 }
+const ICON={
+ deer:'<svg viewBox="0 0 44 48" width="44" height="48"><g stroke="#2b1d0c" stroke-width="2.2" stroke-linecap="round"><line x1="13" y1="31" x2="8" y2="47"/><line x1="31" y1="31" x2="36" y2="47"/><line x1="10.5" y1="40" x2="33.5" y2="40"/><line x1="11" y1="38" x2="33" y2="45" stroke-width="1.4"/></g><rect x="7" y="13" width="30" height="19" rx="2" fill="#b98c52" stroke="#3b2a14" stroke-width="1.6"/><rect x="10.5" y="17.5" width="23" height="5.5" rx="1" fill="#1a1208"/><path d="M3 14.5 L22 3 L41 14.5 Z" fill="#55663a" stroke="#2a3119" stroke-width="1.6" stroke-linejoin="round"/><line x1="22" y1="23" x2="22" y2="32" stroke="#3b2a14" stroke-width="1"/></svg>',
+ varmint:'<svg viewBox="0 0 44 48" width="44" height="48"><g stroke="#2b1d0c" stroke-width="2.2" stroke-linecap="round"><line x1="20" y1="27" x2="10" y2="46"/><line x1="20" y1="27" x2="28" y2="46"/><line x1="20" y1="27" x2="19" y2="46"/></g><rect x="9" y="21" width="22" height="7" rx="3" fill="#6b5a3a" stroke="#2b1d0c" stroke-width="1.6"/><rect x="27" y="33" width="14" height="13" rx="2" fill="#f2661c" stroke="#5a2408" stroke-width="1.6"/><circle cx="34" cy="39.5" r="3.6" fill="#2b1d0c"/><path d="M6 12 q4-6 8 0 M3 9 q7-10 14 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>',
+ other:'<svg viewBox="0 0 44 48" width="44" height="48"><line x1="14" y1="6" x2="14" y2="46" stroke="#2b1d0c" stroke-width="3" stroke-linecap="round"/><path d="M15 7 L36 13 L15 20 Z" fill="#f2661c" stroke="#5a2408" stroke-width="1.4"/><ellipse cx="14" cy="46" rx="8" ry="2" fill="#0006"/></svg>'};
+function pinIcon(type,k,w,name){
+  const arrow=w&&!w.calm&&w.dir!=null?`<svg width="16" height="16" viewBox="-10 -10 20 20" style="transform:rotate(${w.dir}deg)"><path d="M0,9 L6,-1 L2,0 L2,-9 L-2,-9 L-2,0 L-6,-1Z" fill="#fff"/></svg>`:'';
+  return L.divIcon({className:'pin',html:`<div class="bl">${ICON[type]||ICON.other}${k?`<span class="wd ${k}">${arrow}</span>`:''}</div>${name?`<div class="ml2">${esc(name)}</div>`:''}`,iconSize:[44,48],iconAnchor:[22,46]});
+}
+const COMPASS=`<svg class="cmp" viewBox="-50 -50 100 100"><circle r="47" fill="#fffdf8" fill-opacity=".92" stroke="#38452a" stroke-width="2"/>${[0,45,90,135,180,225,270,315].map(a=>`<line y1="-46" y2="${a%90?-42:-40}" stroke="#38452a" stroke-width="${a%90?1.5:2.5}" transform="rotate(${a})"/>`).join('')}<path d="M0,-22 L6,0 L-6,0Z" fill="#c62d22"/><path d="M0,22 L6,0 L-6,0Z" fill="#7a7f70"/><circle r="2.5" fill="#38452a"/><g font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="14" text-anchor="middle" fill="#1d2216"><text y="-26" fill="#c62d22">N</text><text x="32" y="5">E</text><text y="36">S</text><text x="-32" y="5">W</text></g></svg>`;
+function addCompass(map){const C=L.Control.extend({options:{position:'topleft'},onAdd(){const d=L.DomUtil.create('div');d.innerHTML=COMPASS;return d}});new C().addTo(map)}
+function conePts(lat,lon,face,r=130,half=32){const pts=[[lat,lon]];for(let a=face-half;a<=face+half+0.1;a+=8){const b=a*Math.PI/180;pts.push([lat+r*Math.cos(b)/111320,lon+r*Math.sin(b)/(111320*Math.cos(lat*Math.PI/180))])}return pts}
+const cone=(lat,lon,face)=>L.polygon(conePts(lat,lon,face),{color:'#f2661c',weight:2,fillColor:'#f2661c',fillOpacity:.25,interactive:false});
 let markers=null,addMode=false,meDot=null;
 function initMap(){
   if(!window.L){$('lmap').innerHTML='<p class="note" style="padding:16px">The map needs signal to load the first time.</p>';return}
   lmap=L.map('lmap',{zoomControl:true});baseLayers(lmap);markers=L.layerGroup().addTo(lmap);
   const pts=Object.values(S.spots).filter(hasLL).map(s=>[+s.lat,+s.lon]);
-  if(pts.length>1)lmap.fitBounds(pts,{padding:[40,40],maxZoom:17});else if(pts.length)lmap.setView(pts[0],16);else lmap.setView([+S.settings.lat,+S.settings.lon],14);
+  const all=Object.values(S.spots).filter(hasLL).flatMap(s=>s.face!=null&&s.face!==''?conePts(+s.lat,+s.lon,+s.face):[[+s.lat,+s.lon]]);
+  if(pts.length>1)lmap.fitBounds(all,{paddingTopLeft:[60,60],paddingBottomRight:[60,70],maxZoom:17});else if(pts.length)lmap.setView(pts[0],16);else lmap.setView([+S.settings.lat,+S.settings.lon],14);
   lmap.on('click',e=>{if(!addMode)return;setAdd(false);spotForm(null,[e.latlng.lat,e.latlng.lng])});
   drawMarkers();
 }
@@ -292,9 +317,8 @@ function setAdd(on){addMode=on;const b=$('addmode');if(b){b.textContent=on?'Tap 
 function drawMarkers(){
   if(!lmap)return;markers.clearLayers();
   Object.values(S.spots).filter(hasLL).forEach(s=>{const w=windFor(s),r=rate(s,w);
-    const arrow=w&&!w.calm&&w.dir!=null?`<svg width="18" height="18" viewBox="-10 -10 20 20" style="transform:rotate(${w.dir}deg)"><path d="M0,9 L6,-1 L2,0 L2,-9 L-2,-9 L-2,0 L-6,-1Z" fill="#fff"/></svg>`:'';
-    const ic=L.divIcon({className:'pin',html:`<div class="mk ${r.k} ${s.type==='varmint'?'v':''}">${arrow}</div><div class="ml">${esc(s.name)}</div>`,iconSize:[30,30],iconAnchor:[15,15]});
-    L.marker([+s.lat,+s.lon],{icon:ic,title:s.name}).on('click',()=>spotForm(s.id)).addTo(markers)});
+    if(s.face!=null&&s.face!=='')cone(+s.lat,+s.lon,+s.face).addTo(markers);
+    L.marker([+s.lat,+s.lon],{icon:pinIcon(s.type,r.k,w,s.name),title:s.name}).on('click',()=>spotForm(s.id)).addTo(markers)});
 }
 function gps(cb){
   if(!navigator.geolocation){flash('This browser cannot read GPS.');return}
@@ -333,6 +357,7 @@ function open(title,html){$('dt').textContent=title;$('dbody').innerHTML=html;if
 function close(){dlg.close()}
 let editing=null;
 function spotForm(id,ll){
+  if(rmapObj){rmapObj.remove();rmapObj=null}
   const s=id?{good:[],bad:[],notes:'',lat:'',lon:'',...structuredClone(S.spots[id])}:{id:uid(),name:'',type:'deer',lat:ll?+ll[0].toFixed(6):'',lon:ll?+ll[1].toFixed(6):'',good:[],bad:[],notes:''};
   editing=s;const vs=id?visitsFor(id):[],w=windFor(s);
   const tot={};vs.forEach(v=>Object.entries(v.seen||{}).forEach(([k,n])=>tot[k]=(tot[k]||0)+Number(n||0)));
@@ -341,29 +366,46 @@ function spotForm(id,ll){
   <label for="ftype">Type</label><select id="ftype">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${s.type===k?' selected':''}>${v}</option>`).join('')}</select>
   <label for="fll">GPS point (lat, lon)</label><input id="fll" inputmode="decimal" value="${s.lat!==''?esc(s.lat)+', '+esc(s.lon):''}" placeholder="29.3241, -100.9512">
   <div class="foot" style="margin-top:8px"><button data-a="pickmap">Pin on satellite map</button><button data-a="gpshere">I'm standing here</button></div>
-  <label>Winds for this spot: tap once for good, twice for bad</label>
-  <div class="ring" id="ring">${ringBtns(s)}<div class="mid">Direction the wind comes <b>from</b></div></div>
+  <label for="fface">Which way the blind's windows face (where you look for game)</label>
+  <div class="two"><select id="fface"><option value="">Not set</option>${DIRS.map((d,i)=>`<option value="${i*45}"${s.face!=null&&s.face!==''&&+s.face===i*45?' selected':''}>${DNAME[d]} (${d})</option>`).join('')}</select><button data-a="suggest">Set winds from this</button></div>
+  <label>Winds for this spot</label>
+  <p class="note" style="margin-top:0">The circle is the satellite view around this spot, north at the top. Each button is a direction the wind can come <b>from</b>. Tap once for a good wind (green), twice for bad (red), three times to clear.</p>
+  <div class="ring" id="ring"><div id="rmap"><div class="nomap">Pin this spot on the map to see the satellite view here</div></div><div id="rbtns">${ringBtns(s)}</div></div>
   <label for="fnotes">Notes (feeder, approach route, shooting lanes)</label><textarea id="fnotes" rows="3">${esc(s.notes)}</textarea>
   <div class="foot"><button class="pri" data-a="savespot">Save spot</button>${id?`<button data-a="log" data-id="${esc(id)}">Log visit</button>`:''}</div>
   ${id&&hasLL(s)?`<p class="note"><a href="https://www.google.com/maps/dir/?api=1&destination=${+s.lat},${+s.lon}" target="_blank" rel="noopener">Directions in Google Maps</a></p>`:''}
   ${id?`<h3 style="font-size:22px;margin-top:18px">History</h3><div class="tot">${Object.entries(tot).filter(([,n])=>n).map(([k,n])=>`<span>${esc(k)} ${n}</span>`).join('')||'<span>No sightings yet</span>'}</div>
   ${vs.slice(0,12).map(v=>`<div class="vis"><div>${fmtDate(v.t)}<div class="small">${v.calm?'Calm':v.dir!=null?'Wind '+dirName(v.dir):''} ${esc(sightStr(v))}${v.notes?' · '+esc(v.notes):''}</div></div><div><button data-a="vedit" data-id="${esc(v.id)}">Edit</button></div></div>`).join('')}
   <div class="foot"><button data-a="delspot" data-id="${esc(id)}" class="b">Delete spot</button></div>`:''}`);
+  ringMap();
 }
-function ringBtns(s){return DIRS.map((d,i)=>{const a=i*45*Math.PI/180,c=s.good.includes(d)?'good':s.bad.includes(d)?'bad':'';return`<button data-ring="${d}" class="${c}" style="left:${50+Math.sin(a)*40}%;top:${50-Math.cos(a)*40}%" aria-label="${d} ${c||'neutral'}">${d}</button>`}).join('')}
+const DNAME={N:'North',NE:'Northeast',E:'East',SE:'Southeast',S:'South',SW:'Southwest',W:'West',NW:'Northwest'};
+function ringBtns(s){return DIRS.map((d,i)=>{const a=i*45*Math.PI/180,c=s.good.includes(d)?'good':s.bad.includes(d)?'bad':'';return`<button data-ring="${d}" class="${c}" style="left:${50+Math.sin(a)*41}%;top:${50-Math.cos(a)*41}%" aria-label="${d} ${c||'neutral'}">${d}</button>`}).join('')}
 function parseLL(v){const m=String(v).match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/);return m?[+m[1],+m[2]]:null}
+let rmapObj=null;
+function ringMap(){
+  if(rmapObj){rmapObj.remove();rmapObj=null}
+  const el=$('rmap');if(!el)return;const ll=parseLL($('fll').value);
+  if(!window.L||!ll){el.innerHTML='<div class="nomap">Pin this spot on the map to see the satellite view here</div>';return}
+  el.innerHTML='';
+  rmapObj=L.map(el,{zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,touchZoom:false,boxZoom:false,keyboard:false,tap:false}).setView(ll,17);
+  L.tileLayer(SAT,{maxZoom:20,maxNativeZoom:18}).addTo(rmapObj);
+  const f=$('fface').value;if(f!=='')cone(ll[0],ll[1],+f).addTo(rmapObj);
+  L.marker(ll,{icon:pinIcon($('ftype').value),interactive:false}).addTo(rmapObj);
+  setTimeout(()=>rmapObj&&rmapObj.invalidateSize(),80);
+}
 /* map picker */
 let pmap=null,pmk=null;
 function openPicker(){
   if(!window.L){flash('The map needs signal to load.');return}
   const cur=parseLL($('fll').value)||(()=>{const p=Object.values(S.spots).filter(hasLL);return p.length?[+p[0].lat,+p[0].lon]:[+S.settings.lat,+S.settings.lon]})();
   $('pick').showModal();
-  if(!pmap){pmap=L.map('pmap');baseLayers(pmap);pmk=L.marker(cur,{draggable:true,icon:L.divIcon({className:'pin',html:'<div class="mk" style="background:#f2661c"></div>',iconSize:[30,30],iconAnchor:[15,15]})}).addTo(pmap);pmap.on('click',e=>pmk.setLatLng(e.latlng))}
-  pmk.setLatLng(cur);setTimeout(()=>{pmap.invalidateSize();pmap.setView(cur,parseLL($('fll').value)?18:15)},60);
+  if(!pmap){pmap=L.map('pmap');baseLayers(pmap);pmk=L.marker(cur,{draggable:true,icon:pinIcon('deer')}).addTo(pmap);pmap.on('click',e=>pmk.setLatLng(e.latlng))}
+  pmk.setIcon(pinIcon($('ftype').value));pmk.setLatLng(cur);setTimeout(()=>{pmap.invalidateSize();pmap.setView(cur,parseLL($('fll').value)?18:15)},60);
 }
 $('px').onclick=()=>$('pick').close();
 $('pgps').onclick=()=>gps(p=>{pmk.setLatLng(p);pmap.setView(p,18)});
-$('pok').onclick=()=>{const p=pmk.getLatLng();$('fll').value=p.lat.toFixed(6)+', '+p.lng.toFixed(6);$('pick').close()};
+$('pok').onclick=()=>{const p=pmk.getLatLng();$('fll').value=p.lat.toFixed(6)+', '+p.lng.toFixed(6);$('pick').close();ringMap()};
 let vEdit=null;
 function visitForm(spotId,visitId){
   if(!Object.keys(S.spots).length){open('Log a visit','<p>Add a spot first.</p>');return}
@@ -399,7 +441,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.t){S.tab=b.dataset.t;render();window.scrollTo({top:document.querySelector('nav').offsetTop});return}
   if(b.dataset.h){S.manual=null;localStorage.removeItem('spotbook-manual');S.hourMs=b.dataset.h==='now'?null:+b.dataset.h;render();return}
   if(b.dataset.ring){const d=b.dataset.ring,s=editing;if(s.good.includes(d)){s.good=s.good.filter(x=>x!==d);s.bad.push(d)}else if(s.bad.includes(d))s.bad=s.bad.filter(x=>x!==d);else s.good.push(d);
-    $('ring').innerHTML=ringBtns(s)+'<div class="mid">Direction the wind comes <b>from</b></div>';$('ring').querySelector(`[data-ring="${d}"]`).focus();return}
+    $('rbtns').innerHTML=ringBtns(s);$('ring').querySelector(`[data-ring="${d}"]`).focus();return}
   if(b.dataset.c){vEdit.seen[b.dataset.c]=Math.max(0,Number(vEdit.seen[b.dataset.c]||0)+Number(b.dataset.n));renderCounts();return}
   if(b.dataset.d){const d=b.dataset.d,spd=Number($('spd').value)||8;S.manual=d==='calm'?{dir:null,spd:0,calm:true,at:Date.now()}:{dir:DIRS.indexOf(d)*45,spd,calm:false,at:Date.now()};try{localStorage.setItem('spotbook-manual',JSON.stringify(S.manual))}catch(err){}render();return}
   const a=b.dataset.a,id=b.dataset.id;
@@ -413,10 +455,11 @@ document.addEventListener('click',e=>{
   else if(a==='addmode')setAdd(!addMode);
   else if(a==='me')gps((p,acc)=>{if(!lmap)return;if(meDot)meDot.remove();meDot=L.circleMarker(p,{radius:9,color:'#fff',weight:3,fillColor:'#2a7fff',fillOpacity:1}).addTo(lmap).bindTooltip('You, ±'+Math.round(acc)+' m');lmap.setView(p,17)});
   else if(a==='pickmap')openPicker();
-  else if(a==='gpshere')gps((p,acc)=>{$('fll').value=p[0].toFixed(6)+', '+p[1].toFixed(6);flash('GPS point set, accurate to about '+Math.round(acc)+' m.')});
+  else if(a==='suggest'){const f=$('fface').value;if(f===''){flash('Pick which way the blind faces first.');return}const i=+f/45,at=k=>DIRS[(i+k+8)%8];editing.good=[at(-1),at(0),at(1)];editing.bad=[at(3),at(4),at(5)];$('rbtns').innerHTML=ringBtns(editing);flash('Wind in your face is marked good, wind at your back is bad. Tap any direction to change it.')}
+  else if(a==='gpshere')gps((p,acc)=>{$('fll').value=p[0].toFixed(6)+', '+p[1].toFixed(6);ringMap();flash('GPS point set, accurate to about '+Math.round(acc)+' m.')});
   else if(a==='quick'){const n=Math.min(60,Math.max(1,Number($('qn').value)||0));for(let i=1;i<=n;i++){const s={id:uid()+i,name:'Blind '+i,type:'deer',lat:'',lon:'',good:[],bad:[],notes:''};S.spots[s.id]=s}save();render()}
   else if(a==='savespot'){const s=editing,raw=$('fll').value.trim(),ll=parseLL(raw);if(raw&&!ll){flash('Could not read that GPS point. Use the form 29.3241, -100.9512.');return}
-    const moved=ll&&(ll[0]!==+s.lat||ll[1]!==+s.lon);s.name=$('fname').value.trim()||'Unnamed spot';s.type=$('ftype').value;s.lat=ll?ll[0]:'';s.lon=ll?ll[1]:'';s.notes=$('fnotes').value;
+    const moved=ll&&(ll[0]!==+s.lat||ll[1]!==+s.lon);s.name=$('fname').value.trim()||'Unnamed spot';s.type=$('ftype').value;s.lat=ll?ll[0]:'';s.lon=ll?ll[1]:'';s.notes=$('fnotes').value;s.face=$('fface').value===''?null:+$('fface').value;
     put('spots',s);close();if(moved)refresh(true)}
   else if(a==='delspot'){if(!confirmTap(b,'s'+id))return;armed=null;del('spots',id);close()}
   else if(a==='savevisit'){const v=vEdit;v.spot=$('vspot').value;const t=new Date($('vt').value).getTime();v.t=isFinite(t)?t:Date.now();const d=$('vdir').value;v.calm=d==='calm';v.dir=d===''||d==='calm'?null:Number(d);v.spd=$('vspd').value===''?null:Number($('vspd').value);v.harvest=$('vh').checked;v.notes=$('vn').value.trim();
@@ -435,6 +478,7 @@ document.addEventListener('change',e=>{
   else if(t.id==='filter'){S.filter=t.value;render()}
   else if(t.id==='logSpot'){S.logSpot=t.value;render()}
   else if(t.id==='vspot')renderCounts();
+  else if(t.id==='fface'||t.id==='ftype'||t.id==='fll')ringMap();
   else if(t.id==='impf'&&t.files[0]){t.files[0].text().then(x=>importData(JSON.parse(x))).catch(()=>flash('That file is not a valid backup.'))}
   else if(t.id==='spd'&&S.manual){S.manual={...S.manual,spd:Number(t.value)||0};try{localStorage.setItem('spotbook-manual',JSON.stringify(S.manual))}catch(err){}render()}
 });
