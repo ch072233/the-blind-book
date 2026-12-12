@@ -46,7 +46,16 @@ nav{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px so
 nav button{border:0;background:none;font-weight:600;color:var(--mute);flex:none}
 nav button.sel{color:var(--ink);box-shadow:inset 0 -3px 0 var(--org);border-radius:0}
 main{padding:16px max(4vw,14px) 60px;max-width:1240px}
-body.home .top{display:none}
+body.notop .top{display:none}body.home nav{display:none}
+.plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:-34px;position:relative}
+.prop{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:center;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-height:96px;box-shadow:0 4px 14px #0001}
+.prop h3{font-size:26px}.prop .small{display:block;margin-top:2px}
+.addp{border:2px dashed var(--line);background:none;box-shadow:none;color:var(--mute);font-weight:600}
+.thumb{width:84px;height:68px;border-radius:10px;background:#2b3520}
+.phead{display:flex;align-items:center;gap:14px;margin:4px 0 16px}.phead h1{font-size:clamp(30px,7vw,44px)}.phead .thumb{flex:none}
+.phead>div{flex:1}.phead p{margin:2px 0 0;color:var(--mute)}
+#emap{height:min(62vh,600px);border-radius:14px;border:1px solid var(--line);z-index:0;margin-top:8px}
+.vx{width:18px;height:18px;border-radius:50%;background:#f2661c;border:3px solid #fff;box-shadow:0 1px 4px #000a}
 .hero{position:relative;margin:-16px calc(-1*max(4vw,14px)) 0;height:clamp(300px,52vh,460px);overflow:hidden;background:#2b3520;color:#f3f0e8}
 .hero>svg.scene{position:absolute;inset:0;width:100%;height:100%}
 .brand{position:absolute;left:0;right:0;top:calc(22px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 16px}
@@ -104,6 +113,7 @@ dialog::backdrop{background:#0009}
 .wd{position:absolute;right:-10px;top:-8px;width:24px;height:24px;border-radius:50%;border:2px solid #fff;display:grid;place-items:center;background:#777}
 .wd.g{background:#3f9a22}.wd.o{background:#d29a00}.wd.b{background:#c62d22}
 .ml2{position:absolute;top:50px;left:22px;transform:translateX(-50%);white-space:nowrap;color:#fff;font:700 14px Barlow,sans-serif;text-shadow:0 1px 3px #000,0 0 2px #000}
+.leaflet-control:has(.cmp){pointer-events:none}
 .cmp{pointer-events:none;width:78px;height:78px;filter:drop-shadow(0 2px 4px #0008)}
 .legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--mute);margin:8px 0}.legend span{display:inline-flex;align-items:center;gap:6px}
 .sw{width:14px;height:14px;border-radius:50%;display:inline-block}
@@ -140,7 +150,7 @@ dialog::backdrop{background:#0009}
     </div>
   </div>
 </header>
-<nav id="tabs"><button data-t="home" class="sel">Home</button><button data-t="spots">Spots</button><button data-t="map">Satellite map</button><button data-t="log">Visit log</button><button data-t="setup">Setup</button></nav>
+<nav id="tabs"><button data-t="home">‹ Properties</button><button data-t="today" class="sel">Today</button><button data-t="spots">Spots</button><button data-t="map">Satellite map</button><button data-t="log">Visit log</button><button data-t="setup">Setup</button></nav>
 <main id="main"></main>
 <dialog id="dlg"><div class="dh"><h2 id="dt"></h2><button id="dx">Close</button></div><div class="db" id="dbody"></div></dialog>
 <dialog id="pick"><div class="dh"><h2>Pin the spot</h2><button id="px">Cancel</button></div><div class="db">
@@ -153,7 +163,7 @@ const DIRS=['N','NE','E','SE','S','SW','W','NW'];
 const TYPES={deer:'Deer blind',varmint:'Varmint stand',other:'Other spot'};
 const SPECIES={deer:['Bucks','Does','Hogs','Turkey','Coyotes','Other'],varmint:['Coyotes','Bobcats','Foxes','Hogs','Other'],other:['Deer','Hogs','Coyotes','Birds','Other']};
 const DEF={name:'The Blind Book',lat:29.32,lon:-100.93,rules:{deer:{rest:2,max:6},varmint:{rest:21,max:2},other:{rest:7,max:4}}};
-const S={spots:{},visits:{},settings:structuredClone(DEF),fx:null,manual:null,hourMs:null,tab:'home',sort:'best',filter:'all',logSpot:'all'};
+const S={props:{},cur:null,pdraft:null,spots:{},visits:{},settings:structuredClone(DEF),fx:null,manual:null,hourMs:null,tab:'home',sort:'best',filter:'all',logSpot:'all'};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -167,9 +177,34 @@ const dirName=deg=>DIRS[Math.round(((deg%360)+360)%360/45)%8];
 const hasLL=s=>isFinite(parseFloat(s.lat))&&isFinite(parseFloat(s.lon));
 
 /* storage: this phone */
-function save(){try{localStorage.setItem('spotbook',JSON.stringify({spots:S.spots,visits:S.visits,settings:S.settings}))}catch(e){flash('Could not save on this device.')}}
-function load(){try{const d=JSON.parse(localStorage.getItem('spotbook')||'null');if(d){S.spots=d.spots||{};S.visits=d.visits||{};S.settings={...structuredClone(DEF),...d.settings}}
+function save(){try{localStorage.setItem('spotbook',JSON.stringify({props:S.props,spots:S.spots,visits:S.visits,settings:S.settings}));localStorage.setItem('spotbook-cur',S.cur||'')}catch(e){flash('Could not save on this device.')}}
+function load(){try{const d=JSON.parse(localStorage.getItem('spotbook')||'null');if(d){S.props=d.props||{};S.spots=d.spots||{};S.visits=d.visits||{};S.settings={...structuredClone(DEF),...d.settings}}
+  S.cur=localStorage.getItem('spotbook-cur')||null;migrate();
   const f=JSON.parse(localStorage.getItem('spotbook-fx')||'null');if(f)S.fx=f;const m=JSON.parse(localStorage.getItem('spotbook-manual')||'null');if(m&&Date.now()-m.at<6*36e5)S.manual=m}catch(e){}}
+function migrate(){
+  const orphans=Object.values(S.spots).filter(s=>!s.prop||!S.props[s.prop]);
+  if(orphans.length){let pid=S.cur&&S.props[S.cur]?S.cur:Object.keys(S.props)[0];
+    if(!pid){pid='p'+uid();const nm=S.settings.name&&!['Ranch Spot Book','The Blind Book'].includes(S.settings.name)?S.settings.name:'My ranch';S.props[pid]={id:pid,name:nm,outline:[],lat:+S.settings.lat,lon:+S.settings.lon}}
+    orphans.forEach(s=>s.prop=pid);try{localStorage.setItem('spotbook',JSON.stringify({props:S.props,spots:S.spots,visits:S.visits,settings:S.settings}))}catch(e){}}
+  if(S.cur&&!S.props[S.cur])S.cur=null;
+}
+const here=()=>Object.values(S.spots).filter(s=>s.prop===S.cur);
+const P=()=>S.props[S.cur];
+const fxP=()=>S.fx?.props?.[S.cur];
+function center(p){
+  if(p?.outline?.length>=3)return[p.outline.reduce((a,x)=>a+x[0],0)/p.outline.length,p.outline.reduce((a,x)=>a+x[1],0)/p.outline.length];
+  const sp=p?Object.values(S.spots).filter(s=>s.prop===p.id&&hasLL(s)):[];
+  if(sp.length)return[sp.reduce((a,x)=>a+ +x.lat,0)/sp.length,sp.reduce((a,x)=>a+ +x.lon,0)/sp.length];
+  return[+(p?.lat??S.settings.lat),+(p?.lon??S.settings.lon)];
+}
+function acres(o){if(!o||o.length<3)return 0;const k=Math.cos(o[0][0]*Math.PI/180)*111320;let a=0;o.forEach((p,i)=>{const q=o[(i+1)%o.length];a+=(p[1]*k)*(q[0]*111320)-(q[1]*k)*(p[0]*111320)});return Math.abs(a)/2/4046.86}
+function thumb(p){
+  const o=p?.outline||[];if(o.length<3)return`<svg class="thumb" viewBox="0 0 84 68"><g transform="translate(20,10) scale(1)">${'<path d="M3 14.5 L22 3 L41 14.5Z" fill="#f2661c"/><rect x="7" y="13" width="30" height="19" fill="#f3f0e8"/><rect x="10.5" y="17.5" width="23" height="5.5" fill="#2b3520"/><g stroke="#f3f0e8" stroke-width="2.4"><line x1="13" y1="31" x2="9" y2="47"/><line x1="31" y1="31" x2="35" y2="47"/></g>'}</g></svg>`;
+  const k=Math.cos(o[0][0]*Math.PI/180),xs=o.map(q=>q[1]*k),ys=o.map(q=>q[0]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),sc=Math.min(68/(x1-x0||1),52/(y1-y0||1));
+  const pts=o.map((q,i)=>`${(42+(xs[i]-(x0+x1)/2)*sc).toFixed(1)},${(34-(ys[i]-(y0+y1)/2)*sc).toFixed(1)}`).join(' ');
+  const dots=Object.values(S.spots).filter(s=>s.prop===p.id&&hasLL(s)).map(s=>`<circle cx="${(42+(+s.lon*k-(x0+x1)/2)*sc).toFixed(1)}" cy="${(34-(+s.lat-(y0+y1)/2)*sc).toFixed(1)}" r="2.2" fill="#f2661c"/>`).join('');
+  return`<svg class="thumb" viewBox="0 0 84 68"><polygon points="${pts}" fill="#4b5a35" stroke="#f3f0e8" stroke-width="1.6" stroke-linejoin="round"/>${dots}</svg>`;
+}
 function put(col,obj){(col==='spots'?S.spots:S.visits)[obj.id]=obj;save();render()}
 function del(col,id){delete (col==='spots'?S.spots:S.visits)[id];save();render()}
 function flash(m){const b=$('banner');b.textContent=m;b.hidden=false;clearTimeout(flash.t);flash.t=setTimeout(()=>b.hidden=true,4500)}
@@ -178,8 +213,8 @@ function flash(m){const b=$('banner');b.textContent=m;b.hidden=false;clearTimeou
 let loading=false;
 async function refresh(quiet){
   if(loading)return;loading=true;if(!quiet)$('wsrc').textContent='Getting live wind…';
-  const st=S.settings,locs=[{id:'__ranch',lat:+st.lat,lon:+st.lon},...Object.values(S.spots).filter(hasLL).map(s=>({id:s.id,lat:+s.lat,lon:+s.lon}))];
-  const out={at:Date.now(),spots:{},ranch:null};
+  const locs=[...Object.values(S.props).map(p=>{const c=center(p);return{id:'p:'+p.id,lat:c[0],lon:c[1]}}),...Object.values(S.spots).filter(hasLL).map(s=>({id:s.id,lat:+s.lat,lon:+s.lon}))];
+  const out={at:Date.now(),spots:{},props:{}};if(!locs.length){loading=false;return}
   try{
     for(let i=0;i<locs.length;i+=50){
       const ch=locs.slice(i,i+50);
@@ -189,7 +224,7 @@ async function refresh(quiet){
       j.forEach((d,k)=>{const c=d.current,h=d.hourly,cut=Date.now()-36e5;
         const o={cur:{dir:c.wind_direction_10m,spd:Math.round(c.wind_speed_10m),gust:Math.round(c.wind_gusts_10m),temp:Math.round(c.temperature_2m),ms:c.time*1000},
           hours:h.time.map((t,n)=>({ms:t*1000,dir:h.wind_direction_10m[n],spd:Math.round(h.wind_speed_10m[n]),gust:Math.round(h.wind_gusts_10m[n]),temp:Math.round(h.temperature_2m[n])})).filter(x=>x.ms>=cut).slice(0,54)};
-        if(ch[k].id==='__ranch'){o.sun=(d.daily?.sunrise||[]).map((r,n)=>({rise:r*1000,set:d.daily.sunset[n]*1000}));out.ranch=o}else out.spots[ch[k].id]=o});
+        if(ch[k].id.startsWith('p:')){o.sun=(d.daily?.sunrise||[]).map((r,n)=>({rise:r*1000,set:d.daily.sunset[n]*1000}));out.props[ch[k].id.slice(2)]=o}else out.spots[ch[k].id]=o});
     }
     S.fx=out;try{localStorage.setItem('spotbook-fx',JSON.stringify(out))}catch(e){}
   }catch(e){if(!quiet)flash(S.fx?'No signal for live wind. Showing the last forecast you loaded.':'Could not get live wind. Check your signal, or set the wind by hand.')}
@@ -203,7 +238,7 @@ function pick(o){
 }
 function windFor(spot){
   if(S.manual)return S.manual;
-  const o=(spot&&S.fx?.spots?.[spot.id])||S.fx?.ranch;const w=pick(o);
+  const o=(spot&&S.fx?.spots?.[spot.id])||fxP();const w=pick(o);
   if(w)w.calm=w.spd<3;return w;
 }
 const sectorDist=(deg,name)=>Math.abs(((deg-DIRS.indexOf(name)*45)%360+540)%360-180);
@@ -220,7 +255,7 @@ function rate(spot,w){
   return{k:good.length?'b':'o',t:good.length?'Wrong wind':'Not a bad wind'};
 }
 function nextGood(spot){
-  const o=S.fx?.spots?.[spot.id]||S.fx?.ranch;if(!o)return null;
+  const o=S.fx?.spots?.[spot.id]||fxP();if(!o)return null;
   for(const h of o.hours){if(h.ms<Date.now())continue;if(rate(spot,{dir:h.dir,calm:h.spd<3}).k==='g')return h.ms}
   return null;
 }
@@ -241,7 +276,7 @@ function renderWind(){
   else if(S.fx)src=`Forecast for ${fmtDate(S.hourMs)}`;
   else src='Open the app with signal to load live wind.';
   $('wsrc').innerHTML=esc(src)+(S.manual?' <button class="dk" data-a="live" style="min-height:34px">Back to live wind</button>':' <button class="dk" data-a="refresh" style="min-height:34px;margin-left:6px">Refresh</button>');
-  const hs=(S.fx?.ranch?.hours||[]).filter(h=>h.ms>Date.now()&&new Date(h.ms).getHours()%3===0).slice(0,16);
+  const hs=(fxP()?.hours||[]).filter(h=>h.ms>Date.now()&&new Date(h.ms).getHours()%3===0).slice(0,16);
   $('hours').innerHTML=S.fx?`<button class="dk ${S.hourMs==null&&!S.manual?'on':''}" data-h="now">Now</button>`+hs.map(h=>`<button class="dk ${S.hourMs===h.ms&&!S.manual?'on':''}" data-h="${h.ms}">${fmtHour(h.ms)} · ${dirName(h.dir)} ${h.spd}</button>`).join(''):'';
   $('pad').innerHTML=['NW','N','NE','W','calm','E','SW','S','SE'].map(d=>{const m=S.manual,on=m&&(d==='calm'?m.calm:!m.calm&&dirName(m.dir)===d);return`<button class="dk ${on?'on':''}" data-d="${d}">${d==='calm'?'Calm':d}</button>`}).join('');
 }
@@ -268,13 +303,17 @@ function miniRing(spot,w){
 let lmap=null;
 function render(){
   renderWind();
-  $('ranchName').textContent=S.settings.name||DEF.name;
+  if(!P()&&S.tab!=='propedit')S.tab='home';
+  $('ranchName').textContent=P()?.name||'The Blind Book';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('sel',b.dataset.t===S.tab));
-  document.body.classList.toggle('home',S.tab==='home');
+  document.body.classList.toggle('home',S.tab==='home'||S.tab==='propedit');
+  document.body.classList.toggle('notop',['home','today','propedit'].includes(S.tab));
   const m=$('main');
   if(S.tab==='map'){if(!$('lmap')||!lmap){m.innerHTML=viewMap();initMap()}else drawMarkers();return}
   if(lmap){lmap.remove();lmap=null}
-  m.innerHTML=S.tab==='home'?viewHome():S.tab==='spots'?viewSpots():S.tab==='log'?viewLog():viewSetup();
+  if(S.tab==='propedit'){if(!$('emap')){if(emap){emap.remove();emap=null}m.innerHTML=viewPropEdit();initEdit()}return}
+  if(emap){emap.remove();emap=null}
+  m.innerHTML=S.tab==='home'?viewHome():S.tab==='today'?viewToday():S.tab==='spots'?viewSpots():S.tab==='log'?viewLog():viewSetup();
 }
 const LOGO=`<svg class="logo" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="56" fill="#2b3520" stroke="#f3f0e8" stroke-width="3"/><circle r="47" fill="none" stroke="#8d9a74" stroke-width="1.2" stroke-dasharray="2 5.4"/><path d="M0,-58 L7,-44 L-7,-44Z" fill="#f2661c"/><g transform="translate(-22,-26)"><g stroke="#f3f0e8" stroke-width="3" stroke-linecap="round"><line x1="13" y1="31" x2="8" y2="47"/><line x1="31" y1="31" x2="36" y2="47"/><line x1="10.5" y1="40" x2="33.5" y2="40"/></g><rect x="7" y="13" width="30" height="19" rx="2" fill="#f3f0e8"/><rect x="10.5" y="17.5" width="23" height="5.5" rx="1" fill="#2b3520"/><path d="M3 14.5 L22 3 L41 14.5 Z" fill="#f2661c"/></g><path d="M-38,30 q19,-7 38,0 t38,0" fill="none" stroke="#f2661c" stroke-width="3" stroke-linecap="round"/><path d="M-30,38 q15,-5 30,0 t30,0" fill="none" stroke="#c9cdb8" stroke-width="2" stroke-linecap="round"/></svg>`;
 function scene(){
@@ -288,28 +327,63 @@ function scene(){
 function moon(){const syn=29.530588853,ref=Date.UTC(2000,0,6,18,14),age=(((Date.now()-ref)/DAY)%syn+syn)%syn,lit=Math.round((1-Math.cos(2*Math.PI*age/syn))/2*100);
   const n=age<1.85?'New moon':age<5.54?'Waxing crescent':age<9.23?'First quarter':age<12.92?'Waxing gibbous':age<16.61?'Full moon':age<20.3?'Waning gibbous':age<23.99?'Last quarter':age<27.68?'Waning crescent':'New moon';return{n,lit}}
 const tm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-function viewHome(){
+function viewToday(){
   const h=new Date().getHours(),greet=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
   const w=windFor(null),mo=moon(),now=Date.now();
-  const sun=(S.fx?.ranch?.sun||[]).find(x=>x.set+30*6e4>now)||(S.fx?.ranch?.sun||[])[0];
-  const spots=Object.values(S.spots).map(s=>{const ww=windFor(s);return{s,w:ww,r:rate(s,ww),p:pressure(s)}});
+  const sun=(fxP()?.sun||[]).find(x=>x.set+30*6e4>now)||(fxP()?.sun||[])[0];
+  const spots=here().map(s=>{const ww=windFor(s);return{s,w:ww,r:rate(s,ww),p:pressure(s)}});
   const ws={g:3,o:1,m:.5,b:-2},ps={g:1,r:-1,b:-1.5};
   const top=spots.filter(x=>x.r.k==='g'||x.r.k==='o').sort((a,b)=>(ws[b.r.k]+ps[b.p.k])-(ws[a.r.k]+ps[a.p.k])||(b.p.days-a.p.days)).slice(0,4);
-  const rest=spots.filter(x=>x.p.k!=='g').length,last=Object.values(S.visits).sort((a,b)=>b.t-a.t)[0];
-  return`<section class="hero">${scene()}<div class="brand">${LOGO}<h1>${esc(S.settings.name&&S.settings.name!=='Ranch Spot Book'?S.settings.name:'The Blind Book')}</h1><p>${greet}. Here's the ranch today.</p></div></section>
-  <div class="brief">
+  const ids=new Set(spots.map(x=>x.s.id)),vis=Object.values(S.visits).filter(v=>ids.has(v.spot)),rest=spots.filter(x=>x.p.k!=='g').length,last=vis.sort((a,b)=>b.t-a.t)[0],pr=P();
+  return`<div class="phead">${thumb(pr)}<div><h1>${esc(pr.name)}</h1><p>${greet}. Here's ${esc(pr.name)} today.</p></div></div>
+  <div class="brief" style="margin-top:0">
    <div class="bx"><h2>Wind at the ranch ${S.fx&&!S.manual?'· '+ago(S.fx.at):''}</h2><div class="big">${!w?'Loading…':w.calm?'Calm':'Out of the '+DNAME[dirName(w.dir)]}</div>
     <div class="meta" style="font-size:16px">${w&&!w.calm?`${w.spd} mph${w.gust?', gusts '+w.gust:''}`:''}${w&&w.temp!=null?' · '+w.temp+'°F':''}${!S.fx&&!S.manual?'Open with signal to load live wind.':''}</div>
     <div class="go" style="grid-template-columns:1fr"><button data-t="spots">See which spots it favors</button></div></div>
    <div class="bx"><h2>Sun and moon</h2>${sun?`<div class="rowx"><span>First light</span><b>${tm(sun.rise-30*6e4)}</b></div><div class="rowx"><span>Sunrise</span><b>${tm(sun.rise)}</b></div><div class="rowx"><span>Sunset</span><b>${tm(sun.set)}</b></div><div class="rowx"><span>Last light</span><b>${tm(sun.set+30*6e4)}</b></div>`:'<p class="small">Sunrise and sunset load with the wind.</p>'}<div class="rowx"><span>Moon</span><b>${mo.n}, ${mo.lit}% lit</b></div></div>
    <div class="bx"><h2>Best spots right now</h2>${!spots.length?'<p class="small">Add your blinds to see which ones fit today\'s wind.</p><div class="go" style="grid-template-columns:1fr"><button class="pri" data-t="spots">Add your first spot</button></div>':top.length?top.map(x=>`<button class="best" data-a="edit" data-id="${esc(x.s.id)}">${miniRing(x.s,x.w)}<span><b>${esc(x.s.name)}</b><br><span class="small"><span class="${x.r.k}">${x.r.t}</span> · <span class="${x.p.k}">${x.p.t}</span></span></span></button>`).join(''):'<p class="small">No spot has a good wind right now. Check the hourly forecast on the Spots tab.</p>'}</div>
-   <div class="bx"><h2>Hunting pressure</h2><div class="rowx"><span>Spots</span><b>${spots.length}</b></div><div class="rowx"><span>Resting or over-used</span><b class="${rest?'r':''}">${rest}</b></div><div class="rowx"><span>Sits in the last 30 days</span><b>${Object.values(S.visits).filter(v=>now-v.t<30*DAY).length}</b></div>
+   <div class="bx"><h2>Hunting pressure</h2><div class="rowx"><span>Spots</span><b>${spots.length}</b></div><div class="rowx"><span>Resting or over-used</span><b class="${rest?'r':''}">${rest}</b></div><div class="rowx"><span>Sits in the last 30 days</span><b>${vis.filter(v=>now-v.t<30*DAY).length}</b></div>
     ${last?`<div class="rowx"><span>Last sit</span><b>${esc(S.spots[last.spot]?.name||'Deleted spot')}, ${agoDay(last.t)}</b></div>`:''}</div>
   </div>
   <div class="go"><button class="pri" data-t="spots">My spots</button><button data-t="map">Map</button><button data-a="logq">Log a visit</button></div>`;
 }
+function viewHome(){
+  const ps=Object.values(S.props).sort((a,b)=>a.name.localeCompare(b.name));
+  return`<section class="hero">${scene()}<div class="brand">${LOGO}<h1>The Blind Book</h1><p>${ps.length?'Pick a property to hunt.':'Start by outlining your first property.'}</p></div></section>
+  <div class="plist">${ps.map(p=>{const n=Object.values(S.spots).filter(s=>s.prop===p.id).length,o=S.fx?.props?.[p.id]?.cur,ac=acres(p.outline);
+   return`<button class="prop" data-a="openprop" data-id="${esc(p.id)}">${thumb(p)}<span><h3>${esc(p.name)}</h3><span class="small">${n} spot${n===1?'':'s'}${ac?' · '+Math.round(ac).toLocaleString()+' acres':''}</span>${o?`<span class="small">Wind now: ${DNAME[dirName(o.dir)]} ${o.spd} mph</span>`:''}</span></button>`}).join('')}
+   <button class="prop addp" data-a="newprop"><svg class="thumb" viewBox="0 0 84 68" style="background:none"><path d="M42 20v28M28 34h28" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg><span>Add a property<span class="small" style="font-weight:400">Outline the ranch on the satellite map</span></span></button></div>`;
+}
+/* property editor */
+let emap=null,epoly=null,evx=null;
+function viewPropEdit(){
+  const d=S.pdraft,isNew=!S.props[d.id];
+  return`<div class="set" style="max-width:none"><h2 style="margin-top:4px">${isNew?'New property':'Edit '+esc(d.name)}</h2>
+  <label for="pname">Property name</label><input id="pname" value="${esc(d.name)}" placeholder="Rancho El Mezquite" style="max-width:520px">
+  <p class="note">Move the map to the property, then tap each corner of the property line in order. Drag a corner to move it. At the ranch, you can also walk the fence line and tap "Add where I'm standing" at each corner.</p>
+  <div class="bar"><input id="pjump" placeholder="Jump to coordinates, like 29.3241, -100.9512" inputmode="decimal" style="max-width:340px"><button data-a="pjump">Go</button><button data-a="pfind">Go to my location</button></div>
+  <div class="bar"><button data-a="pundo">Undo last corner</button><button data-a="pclear">Clear outline</button><button data-a="pgps">Add where I'm standing</button></div>
+  <div id="emap"></div><p class="note" id="pinfo"></p>
+  <div class="foot" style="max-width:520px"><button class="pri" data-a="psave">Save property</button><button data-a="pcancel">Cancel</button></div>
+  ${isNew?'':`<div class="foot" style="max-width:520px"><button class="b" data-a="pdel">Delete this property and its spots</button></div>`}</div>`;
+}
+function initEdit(){
+  if(!window.L){$('emap').innerHTML='<p class="note" style="padding:16px">The map needs signal to load.</p>';return}
+  emap=L.map('emap');baseLayers(emap);
+  epoly=L.polygon([],{color:'#fff',weight:3,dashArray:'8 6',fillColor:'#f2661c',fillOpacity:.15}).addTo(emap);evx=L.layerGroup().addTo(emap);
+  const d=S.pdraft;
+  Object.values(S.spots).filter(s=>s.prop===d.id&&hasLL(s)).forEach(s=>L.marker([+s.lat,+s.lon],{icon:pinIcon(s.type,null,null,s.name),interactive:false}).addTo(emap));
+  if(d.outline.length>=3)emap.fitBounds(d.outline,{padding:[30,30]});else emap.setView(center(S.props[d.id]||P()||null),d.outline.length?16:14);
+  emap.on('click',e=>{S.pdraft.outline.push([e.latlng.lat,e.latlng.lng]);drawOutline()});
+  drawOutline();
+}
+function drawOutline(){
+  const o=S.pdraft.outline;epoly.setLatLngs(o);evx.clearLayers();
+  o.forEach((q,i)=>{L.marker(q,{draggable:true,icon:L.divIcon({className:'',html:'<div class="vx"></div>',iconSize:[18,18],iconAnchor:[9,9]})}).on('drag',e=>{const l=e.target.getLatLng();o[i]=[l.lat,l.lng];epoly.setLatLngs(o)}).on('dragend',drawOutline).addTo(evx)});
+  const ac=acres(o);$('pinfo').textContent=o.length<3?`${o.length} corner${o.length===1?'':'s'} so far. Tap at least 3 to make an outline.`:`${o.length} corners · about ${Math.round(ac).toLocaleString()} acres (${Math.round(ac*0.404686).toLocaleString()} hectares)`;
+}
 function viewSpots(){
-  const all=Object.values(S.spots);
+  const all=here();
   if(!all.length)return`<div class="empty"><h2>Add your blinds and stands</h2><p>Drop a pin for each spot on the satellite map, set the winds it hunts well or badly in, then log a visit each time you sit it.</p>
   <div class="bar"><button class="pri" data-a="new">Add a spot</button><button data-t="map">Pin spots on the map</button></div>
   <label for="qn">Quick start: make numbered deer blinds</label><div class="bar"><input id="qn" type="number" min="1" max="60" value="20" style="width:90px"><button data-a="quick">Create Blind 1 to N</button></div>
@@ -360,16 +434,17 @@ let markers=null,addMode=false,meDot=null;
 function initMap(){
   if(!window.L){$('lmap').innerHTML='<p class="note" style="padding:16px">The map needs signal to load the first time.</p>';return}
   lmap=L.map('lmap',{zoomControl:true});baseLayers(lmap);markers=L.layerGroup().addTo(lmap);
-  const pts=Object.values(S.spots).filter(hasLL).map(s=>[+s.lat,+s.lon]);
-  const all=Object.values(S.spots).filter(hasLL).flatMap(s=>s.face!=null&&s.face!==''?conePts(+s.lat,+s.lon,+s.face):[[+s.lat,+s.lon]]);
-  if(pts.length>1)lmap.fitBounds(all,{paddingTopLeft:[60,60],paddingBottomRight:[60,70],maxZoom:17});else if(pts.length)lmap.setView(pts[0],16);else lmap.setView([+S.settings.lat,+S.settings.lon],14);
+  const pts=here().filter(hasLL).map(s=>[+s.lat,+s.lon]);
+  const ol=P()?.outline||[];if(ol.length>=3)L.polygon(ol,{color:'#fff',weight:3,dashArray:'8 6',fill:false,interactive:false}).addTo(lmap);
+  const all=[...ol,...here().filter(hasLL).flatMap(s=>s.face!=null&&s.face!==''?conePts(+s.lat,+s.lon,+s.face):[[+s.lat,+s.lon]])];
+  if(all.length>1)lmap.fitBounds(all,{paddingTopLeft:[60,60],paddingBottomRight:[60,70],maxZoom:17});else if(pts.length)lmap.setView(pts[0],16);else lmap.setView(center(P()),14);
   lmap.on('click',e=>{if(!addMode)return;setAdd(false);spotForm(null,[e.latlng.lat,e.latlng.lng])});
   drawMarkers();
 }
 function setAdd(on){addMode=on;const b=$('addmode');if(b){b.textContent=on?'Tap the map where the spot is…':'Add a spot on the map';b.classList.toggle('on',on)}}
 function drawMarkers(){
   if(!lmap)return;markers.clearLayers();
-  Object.values(S.spots).filter(hasLL).forEach(s=>{const w=windFor(s),r=rate(s,w);
+  here().filter(hasLL).forEach(s=>{const w=windFor(s),r=rate(s,w);
     if(s.face!=null&&s.face!=='')cone(+s.lat,+s.lon,+s.face).addTo(markers);
     L.marker([+s.lat,+s.lon],{icon:pinIcon(s.type,r.k,w,s.name),title:s.name}).on('click',()=>spotForm(s.id)).addTo(markers)});
 }
@@ -381,8 +456,8 @@ function gps(cb){
 }
 const sightStr=v=>Object.entries(v.seen||{}).filter(([,n])=>n>0).map(([k,n])=>`${n} ${k.toLowerCase()}`).join(', ');
 function viewLog(){
-  const spots=Object.values(S.spots).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
-  let vs=Object.values(S.visits).sort((a,b)=>b.t-a.t);if(S.logSpot!=='all')vs=vs.filter(v=>v.spot===S.logSpot);
+  const spots=here().sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})),ids=new Set(spots.map(s=>s.id));
+  let vs=Object.values(S.visits).filter(v=>ids.has(v.spot)).sort((a,b)=>b.t-a.t);if(S.logSpot!=='all')vs=vs.filter(v=>v.spot===S.logSpot);
   const tot={};vs.forEach(v=>Object.entries(v.seen||{}).forEach(([k,n])=>tot[k]=(tot[k]||0)+Number(n||0)));
   return`<div class="bar"><button class="pri" data-a="logq">Log a visit</button><select id="logSpot" aria-label="Spot"><option value="all">All spots</option>${spots.map(s=>`<option value="${esc(s.id)}"${S.logSpot===s.id?' selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
   <p class="note">${vs.length} visit${vs.length===1?'':'s'}${vs.length?', seen:':''}</p><div class="tot">${Object.entries(tot).filter(([,n])=>n).map(([k,n])=>`<span>${esc(k)} ${n}</span>`).join('')}</div>
@@ -390,10 +465,11 @@ function viewLog(){
 }
 function viewSetup(){
   const st=S.settings,r=st.rules;
-  return`<div class="set"><h2>Ranch</h2>
-  <label for="sn">Name shown at the top</label><input id="sn" value="${esc(st.name)}">
-  <label for="sll">Ranch location (lat, lon) for the wind at the top</label><input id="sll" value="${esc(st.lat)}, ${esc(st.lon)}" inputmode="decimal">
-  <h2>Rest rules</h2><p class="note">A spot shows Resting until this many days pass after a sit, and Over-used when it has more sits than the limit in 30 days.</p>
+  const pr=P(),ac=acres(pr.outline);
+  return`<div class="set"><h2>This property</h2>
+  <div class="phead" style="margin:8px 0">${thumb(pr)}<div><b>${esc(pr.name)}</b><p class="small">${ac?Math.round(ac).toLocaleString()+' acres outlined':'No outline yet'}</p></div></div>
+  <div class="foot"><button data-a="editprop">Rename or edit the outline</button></div>
+  <h2>Rest rules</h2><p class="note">These apply to every property.</p><p class="note">A spot shows Resting until this many days pass after a sit, and Over-used when it has more sits than the limit in 30 days.</p>
   ${Object.entries(TYPES).map(([k,v])=>`<div class="two"><div><label for="rr_${k}">${v}: rest days</label><input id="rr_${k}" type="number" min="0" value="${esc(r[k].rest)}"></div><div><label for="rm_${k}">${v}: max sits in 30 days</label><input id="rm_${k}" type="number" min="1" value="${esc(r[k].max)}"></div></div>`).join('')}
   <div class="foot"><button class="pri" data-a="saveset">Save setup</button></div>
   <h2>Backup</h2><p class="note">Your spots and visits are saved on this phone. Download a backup now and then, and use it to move your data to another phone or computer.</p>
@@ -411,7 +487,7 @@ function close(){dlg.close()}
 let editing=null;
 function spotForm(id,ll){
   if(rmapObj){rmapObj.remove();rmapObj=null}
-  const s=id?{good:[],bad:[],notes:'',lat:'',lon:'',...structuredClone(S.spots[id])}:{id:uid(),name:'',type:'deer',lat:ll?+ll[0].toFixed(6):'',lon:ll?+ll[1].toFixed(6):'',good:[],bad:[],notes:''};
+  const s=id?{good:[],bad:[],notes:'',lat:'',lon:'',...structuredClone(S.spots[id])}:{id:uid(),prop:S.cur,name:'',type:'deer',lat:ll?+ll[0].toFixed(6):'',lon:ll?+ll[1].toFixed(6):'',good:[],bad:[],notes:''};
   editing=s;const vs=id?visitsFor(id):[],w=windFor(s);
   const tot={};vs.forEach(v=>Object.entries(v.seen||{}).forEach(([k,n])=>tot[k]=(tot[k]||0)+Number(n||0)));
   open(id?s.name:'New spot',`${id&&w?`<p class="note">Wind here: <b>${esc(windTxt(w))}</b> · ${esc(rate(s,w).t)}</p>`:''}
@@ -451,7 +527,7 @@ function ringMap(){
 let pmap=null,pmk=null;
 function openPicker(){
   if(!window.L){flash('The map needs signal to load.');return}
-  const cur=parseLL($('fll').value)||(()=>{const p=Object.values(S.spots).filter(hasLL);return p.length?[+p[0].lat,+p[0].lon]:[+S.settings.lat,+S.settings.lon]})();
+  const cur=parseLL($('fll').value)||center(P());
   $('pick').showModal();
   if(!pmap){pmap=L.map('pmap');baseLayers(pmap);pmk=L.marker(cur,{draggable:true,icon:pinIcon('deer')}).addTo(pmap);pmap.on('click',e=>pmk.setLatLng(e.latlng))}
   pmk.setIcon(pinIcon($('ftype').value));pmk.setLatLng(cur);setTimeout(()=>{pmap.invalidateSize();pmap.setView(cur,parseLL($('fll').value)?18:15)},60);
@@ -461,11 +537,11 @@ $('pgps').onclick=()=>gps(p=>{pmk.setLatLng(p);pmap.setView(p,18)});
 $('pok').onclick=()=>{const p=pmk.getLatLng();$('fll').value=p.lat.toFixed(6)+', '+p.lng.toFixed(6);$('pick').close();ringMap()};
 let vEdit=null;
 function visitForm(spotId,visitId){
-  if(!Object.keys(S.spots).length){open('Log a visit','<p>Add a spot first.</p>');return}
-  const sid=spotId||Object.keys(S.spots)[0],w=windFor(S.spots[sid]);
+  if(!here().length&&!visitId){open('Log a visit','<p>Add a spot first.</p>');return}
+  const sid=spotId||here()[0]?.id,w=windFor(S.spots[sid]);
   const v=visitId?structuredClone(S.visits[visitId]):{id:uid(),spot:sid,t:Date.now(),dir:w?.calm?null:w?.dir??null,spd:w?.spd??null,calm:!!w?.calm,seen:{},harvest:false,notes:''};
   vEdit=v;v.seen=v.seen||{};
-  const spots=Object.values(S.spots).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
+  const spots=here().sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true}));
   open(visitId?'Edit visit':'Log a visit',`<label for="vspot">Spot</label><select id="vspot">${spots.map(s=>`<option value="${esc(s.id)}"${s.id===v.spot?' selected':''}>${esc(s.name)}</option>`).join('')}</select>
   <label for="vt">When</label><input id="vt" type="datetime-local" value="${localDT(new Date(v.t))}">
   <div class="two"><div><label for="vdir">Wind from</label><select id="vdir"><option value="">Not noted</option><option value="calm"${v.calm?' selected':''}>Calm</option>${DIRS.map((d,i)=>`<option value="${i*45}"${!v.calm&&v.dir!=null&&dirName(v.dir)===d?' selected':''}>${d}</option>`).join('')}</select></div>
@@ -482,8 +558,9 @@ function renderCounts(){
   $('cnt').innerHTML=names.map(n=>`<div><span style="font-weight:500;text-align:left">${esc(n)}</span><span><button data-c="${esc(n)}" data-n="-1" aria-label="fewer ${esc(n)}">−</button><span>${Number(vEdit.seen[n]||0)}</span><button data-c="${esc(n)}" data-n="1" aria-label="more ${esc(n)}">+</button></span></div>`).join('');
 }
 function importData(d){
+  Object.values(d.props||{}).forEach(p=>{if(p&&p.id)S.props[p.id]={outline:[],...p}});
   let n=0;Object.values(d.spots||{}).forEach(s=>{if(s&&s.id){S.spots[s.id]=s;n++}});Object.values(d.visits||{}).forEach(v=>{if(v&&v.id)S.visits[v.id]=v});
-  if(d.settings)S.settings={...structuredClone(DEF),...d.settings};save();render();refresh(true);flash(`Restored ${n} spots.`);
+  if(d.settings)S.settings={...structuredClone(DEF),...d.settings};migrate();if(!S.cur)S.cur=Object.keys(S.props)[0]||null;save();render();refresh(true);flash(`Restored ${n} spots.`);
 }
 
 /* events */
@@ -508,9 +585,22 @@ document.addEventListener('click',e=>{
   else if(a==='addmode')setAdd(!addMode);
   else if(a==='me')gps((p,acc)=>{if(!lmap)return;if(meDot)meDot.remove();meDot=L.circleMarker(p,{radius:9,color:'#fff',weight:3,fillColor:'#2a7fff',fillOpacity:1}).addTo(lmap).bindTooltip('You, ±'+Math.round(acc)+' m');lmap.setView(p,17)});
   else if(a==='pickmap')openPicker();
+  else if(a==='openprop'){S.cur=id;S.logSpot='all';S.hourMs=null;S.tab='today';save();render();window.scrollTo(0,0);if(!S.fx?.props?.[id])refresh(true)}
+  else if(a==='newprop'){S.pdraft={id:'p'+uid(),name:'',outline:[]};S.tab='propedit';render();window.scrollTo(0,0)}
+  else if(a==='editprop'){S.pdraft={...structuredClone(P())};S.pdraft.outline=S.pdraft.outline||[];S.tab='propedit';render();window.scrollTo(0,0)}
+  else if(a==='pundo'){S.pdraft.outline.pop();drawOutline()}
+  else if(a==='pclear'){S.pdraft.outline=[];drawOutline()}
+  else if(a==='pgps')gps((q,acc)=>{S.pdraft.outline.push(q);drawOutline();emap.setView(q,Math.max(emap.getZoom(),16));flash('Corner added, accurate to about '+Math.round(acc)+' m.')});
+  else if(a==='pfind')gps(q=>emap&&emap.setView(q,16));
+  else if(a==='pjump'){const q=parseLL($('pjump').value);if(!q){flash('Paste coordinates like 29.3241, -100.9512.');return}emap&&emap.setView(q,15)}
+  else if(a==='pcancel'){S.tab=P()?'setup':'home';S.pdraft=null;render()}
+  else if(a==='psave'){const d=S.pdraft;d.name=$('pname').value.trim();if(!d.name){flash('Give the property a name.');$('pname').focus();return}
+    if(d.outline.length<3){flash('Tap at least 3 corners on the map to outline the property.');return}
+    const c=center(d);d.lat=c[0];d.lon=c[1];S.props[d.id]=d;S.cur=d.id;S.pdraft=null;S.tab='today';save();render();window.scrollTo(0,0);refresh(true);flash(d.name+' saved.')}
+  else if(a==='pdel'){if(!confirmTap(b,'p'+S.pdraft.id))return;armed=null;const pid=S.pdraft.id;Object.values(S.spots).filter(s=>s.prop===pid).forEach(s=>{Object.values(S.visits).filter(v=>v.spot===s.id).forEach(v=>delete S.visits[v.id]);delete S.spots[s.id]});delete S.props[pid];S.cur=null;S.pdraft=null;S.tab='home';save();render()}
   else if(a==='suggest'){const f=$('fface').value;if(f===''){flash('Pick which way the blind faces first.');return}const i=+f/45,at=k=>DIRS[(i+k+8)%8];editing.good=[at(-1),at(0),at(1)];editing.bad=[at(3),at(4),at(5)];$('rbtns').innerHTML=ringBtns(editing);flash('Wind in your face is marked good, wind at your back is bad. Tap any direction to change it.')}
   else if(a==='gpshere')gps((p,acc)=>{$('fll').value=p[0].toFixed(6)+', '+p[1].toFixed(6);ringMap();flash('GPS point set, accurate to about '+Math.round(acc)+' m.')});
-  else if(a==='quick'){const n=Math.min(60,Math.max(1,Number($('qn').value)||0));for(let i=1;i<=n;i++){const s={id:uid()+i,name:'Blind '+i,type:'deer',lat:'',lon:'',good:[],bad:[],notes:''};S.spots[s.id]=s}save();render()}
+  else if(a==='quick'){const n=Math.min(60,Math.max(1,Number($('qn').value)||0));for(let i=1;i<=n;i++){const s={id:uid()+i,prop:S.cur,name:'Blind '+i,type:'deer',lat:'',lon:'',good:[],bad:[],notes:''};S.spots[s.id]=s}save();render()}
   else if(a==='savespot'){const s=editing,raw=$('fll').value.trim(),ll=parseLL(raw);if(raw&&!ll){flash('Could not read that GPS point. Use the form 29.3241, -100.9512.');return}
     const moved=ll&&(ll[0]!==+s.lat||ll[1]!==+s.lon);s.name=$('fname').value.trim()||'Unnamed spot';s.type=$('ftype').value;s.lat=ll?ll[0]:'';s.lon=ll?ll[1]:'';s.notes=$('fnotes').value;s.face=$('fface').value===''?null:+$('fface').value;
     put('spots',s);close();if(moved)refresh(true)}
@@ -518,10 +608,10 @@ document.addEventListener('click',e=>{
   else if(a==='savevisit'){const v=vEdit;v.spot=$('vspot').value;const t=new Date($('vt').value).getTime();v.t=isFinite(t)?t:Date.now();const d=$('vdir').value;v.calm=d==='calm';v.dir=d===''||d==='calm'?null:Number(d);v.spd=$('vspd').value===''?null:Number($('vspd').value);v.harvest=$('vh').checked;v.notes=$('vn').value.trim();
     put('visits',v);close();flash('Visit saved to '+(S.spots[v.spot]?.name||'spot')+'.')}
   else if(a==='delvisit'){if(!confirmTap(b,'v'+vEdit.id))return;armed=null;del('visits',vEdit.id);close()}
-  else if(a==='saveset'){const st=structuredClone(S.settings);st.name=$('sn').value.trim()||DEF.name;const ll=parseLL($('sll').value);if(ll){st.lat=ll[0];st.lon=ll[1]}
+  else if(a==='saveset'){const st=structuredClone(S.settings);
     for(const k of Object.keys(TYPES))st.rules[k]={rest:Math.max(0,Number($('rr_'+k).value)||0),max:Math.max(1,Number($('rm_'+k).value)||1)};S.settings=st;save();render();refresh(true);flash('Setup saved.')}
-  else if(a==='dl'){const blob=new Blob([JSON.stringify({spots:S.spots,visits:S.visits,settings:S.settings})],{type:'application/json'});const u=URL.createObjectURL(blob);const l=document.createElement('a');l.href=u;l.download='spotbook-backup-'+localDT(new Date()).slice(0,10)+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
-  else if(a==='copy'){const txt=JSON.stringify({spots:S.spots,visits:S.visits,settings:S.settings});navigator.clipboard.writeText(txt).then(()=>flash('Backup copied.'),()=>{$('imp').value=txt;$('imp').select();flash('Copy was blocked. The backup is in the box below.')})}
+  else if(a==='dl'){const blob=new Blob([JSON.stringify({props:S.props,spots:S.spots,visits:S.visits,settings:S.settings})],{type:'application/json'});const u=URL.createObjectURL(blob);const l=document.createElement('a');l.href=u;l.download='spotbook-backup-'+localDT(new Date()).slice(0,10)+'.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+  else if(a==='copy'){const txt=JSON.stringify({props:S.props,spots:S.spots,visits:S.visits,settings:S.settings});navigator.clipboard.writeText(txt).then(()=>flash('Backup copied.'),()=>{$('imp').value=txt;$('imp').select();flash('Copy was blocked. The backup is in the box below.')})}
   else if(a==='import'){try{importData(JSON.parse($('imp').value))}catch(err){flash('That text is not a valid backup.')}}
 });
 $('dx').addEventListener('click',close);
