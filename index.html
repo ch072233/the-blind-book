@@ -7,7 +7,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#38452a">
 <title>The Blind Book</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2338452a'/%3E%3Cpath d='M32 8l9 22h-6v26h-6V30h-6z' fill='%23f2661c'/%3E%3C/svg%3E">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <style>
@@ -44,6 +46,24 @@ nav{position:sticky;top:0;z-index:1000;background:var(--bg);border-bottom:1px so
 nav button{border:0;background:none;font-weight:600;color:var(--mute);flex:none}
 nav button.sel{color:var(--ink);box-shadow:inset 0 -3px 0 var(--org);border-radius:0}
 main{padding:16px max(4vw,14px) 60px;max-width:1240px}
+body.home .top{display:none}
+.hero{position:relative;margin:-16px calc(-1*max(4vw,14px)) 0;height:clamp(300px,52vh,460px);overflow:hidden;background:#2b3520;color:#f3f0e8}
+.hero>svg.scene{position:absolute;inset:0;width:100%;height:100%}
+.brand{position:absolute;left:0;right:0;top:calc(22px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 16px}
+.brand .logo{width:clamp(84px,22vw,116px);height:auto;filter:drop-shadow(0 4px 12px #0007)}
+.brand h1{font-size:clamp(40px,11vw,64px);margin-top:10px;letter-spacing:.5px;text-shadow:0 2px 12px #0008}
+.brand p{margin:4px 0 0;font-size:16px;color:#f3e3cc;text-shadow:0 1px 6px #000a}
+.brief{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:-34px;position:relative}
+.bx{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 4px 14px #0001}
+.bx h2{font-size:15px;font-family:Barlow;font-weight:600;color:var(--mute);margin-bottom:6px}
+.big{font-family:"Barlow Condensed";font-size:34px;font-weight:700;line-height:1.05}
+.rowx{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
+.rowx:first-of-type{border-top:0}
+.rowx b{font-weight:600;white-space:nowrap}
+.go{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.go button{min-height:52px;font-weight:600}
+.best{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:8px 0;min-height:52px}
+.best:first-of-type{border-top:0}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .bar select{width:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
@@ -120,7 +140,7 @@ dialog::backdrop{background:#0009}
     </div>
   </div>
 </header>
-<nav id="tabs"><button data-t="spots" class="sel">Spots</button><button data-t="map">Satellite map</button><button data-t="log">Visit log</button><button data-t="setup">Setup</button></nav>
+<nav id="tabs"><button data-t="home" class="sel">Home</button><button data-t="spots">Spots</button><button data-t="map">Satellite map</button><button data-t="log">Visit log</button><button data-t="setup">Setup</button></nav>
 <main id="main"></main>
 <dialog id="dlg"><div class="dh"><h2 id="dt"></h2><button id="dx">Close</button></div><div class="db" id="dbody"></div></dialog>
 <dialog id="pick"><div class="dh"><h2>Pin the spot</h2><button id="px">Cancel</button></div><div class="db">
@@ -133,7 +153,7 @@ const DIRS=['N','NE','E','SE','S','SW','W','NW'];
 const TYPES={deer:'Deer blind',varmint:'Varmint stand',other:'Other spot'};
 const SPECIES={deer:['Bucks','Does','Hogs','Turkey','Coyotes','Other'],varmint:['Coyotes','Bobcats','Foxes','Hogs','Other'],other:['Deer','Hogs','Coyotes','Birds','Other']};
 const DEF={name:'The Blind Book',lat:29.32,lon:-100.93,rules:{deer:{rest:2,max:6},varmint:{rest:21,max:2},other:{rest:7,max:4}}};
-const S={spots:{},visits:{},settings:structuredClone(DEF),fx:null,manual:null,hourMs:null,tab:'spots',sort:'best',filter:'all',logSpot:'all'};
+const S={spots:{},visits:{},settings:structuredClone(DEF),fx:null,manual:null,hourMs:null,tab:'home',sort:'best',filter:'all',logSpot:'all'};
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -164,12 +184,12 @@ async function refresh(quiet){
     for(let i=0;i<locs.length;i+=50){
       const ch=locs.slice(i,i+50);
       const u='https://api.open-meteo.com/v1/forecast?latitude='+ch.map(l=>l.lat.toFixed(5)).join(',')+'&longitude='+ch.map(l=>l.lon.toFixed(5)).join(',')+
-        '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&wind_speed_unit=mph&temperature_unit=fahrenheit&timeformat=unixtime&timezone=GMT&forecast_days=3';
+        '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&wind_speed_unit=mph&temperature_unit=fahrenheit&timeformat=unixtime&timezone=GMT&daily=sunrise,sunset&forecast_days=3';
       const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);let j=await r.json();if(!Array.isArray(j))j=[j];
       j.forEach((d,k)=>{const c=d.current,h=d.hourly,cut=Date.now()-36e5;
         const o={cur:{dir:c.wind_direction_10m,spd:Math.round(c.wind_speed_10m),gust:Math.round(c.wind_gusts_10m),temp:Math.round(c.temperature_2m),ms:c.time*1000},
           hours:h.time.map((t,n)=>({ms:t*1000,dir:h.wind_direction_10m[n],spd:Math.round(h.wind_speed_10m[n]),gust:Math.round(h.wind_gusts_10m[n]),temp:Math.round(h.temperature_2m[n])})).filter(x=>x.ms>=cut).slice(0,54)};
-        if(ch[k].id==='__ranch')out.ranch=o;else out.spots[ch[k].id]=o});
+        if(ch[k].id==='__ranch'){o.sun=(d.daily?.sunrise||[]).map((r,n)=>({rise:r*1000,set:d.daily.sunset[n]*1000}));out.ranch=o}else out.spots[ch[k].id]=o});
     }
     S.fx=out;try{localStorage.setItem('spotbook-fx',JSON.stringify(out))}catch(e){}
   }catch(e){if(!quiet)flash(S.fx?'No signal for live wind. Showing the last forecast you loaded.':'Could not get live wind. Check your signal, or set the wind by hand.')}
@@ -250,10 +270,43 @@ function render(){
   renderWind();
   $('ranchName').textContent=S.settings.name||DEF.name;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('sel',b.dataset.t===S.tab));
+  document.body.classList.toggle('home',S.tab==='home');
   const m=$('main');
   if(S.tab==='map'){if(!$('lmap')||!lmap){m.innerHTML=viewMap();initMap()}else drawMarkers();return}
   if(lmap){lmap.remove();lmap=null}
-  m.innerHTML=S.tab==='spots'?viewSpots():S.tab==='log'?viewLog():viewSetup();
+  m.innerHTML=S.tab==='home'?viewHome():S.tab==='spots'?viewSpots():S.tab==='log'?viewLog():viewSetup();
+}
+const LOGO=`<svg class="logo" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="56" fill="#2b3520" stroke="#f3f0e8" stroke-width="3"/><circle r="47" fill="none" stroke="#8d9a74" stroke-width="1.2" stroke-dasharray="2 5.4"/><path d="M0,-58 L7,-44 L-7,-44Z" fill="#f2661c"/><g transform="translate(-22,-26)"><g stroke="#f3f0e8" stroke-width="3" stroke-linecap="round"><line x1="13" y1="31" x2="8" y2="47"/><line x1="31" y1="31" x2="36" y2="47"/><line x1="10.5" y1="40" x2="33.5" y2="40"/></g><rect x="7" y="13" width="30" height="19" rx="2" fill="#f3f0e8"/><rect x="10.5" y="17.5" width="23" height="5.5" rx="1" fill="#2b3520"/><path d="M3 14.5 L22 3 L41 14.5 Z" fill="#f2661c"/></g><path d="M-38,30 q19,-7 38,0 t38,0" fill="none" stroke="#f2661c" stroke-width="3" stroke-linecap="round"/><path d="M-30,38 q15,-5 30,0 t30,0" fill="none" stroke="#c9cdb8" stroke-width="2" stroke-linecap="round"/></svg>`;
+function scene(){
+  let tr='';[[40,150,1],[95,158,.8],[300,152,1.1],[350,160,.7],[262,164,.6]].forEach(([x,y,k])=>{tr+=`<g transform="translate(${x},${y}) scale(${k})" fill="#141a0e"><path d="M-1,0 L1,0 L2,-14 L0,-14Z"/><ellipse cx="-8" cy="-16" rx="13" ry="6"/><ellipse cx="7" cy="-19" rx="14" ry="7"/><ellipse cx="0" cy="-24" rx="10" ry="5"/><path d="M0,-14 L-9,-16 M1,-13 L8,-19" stroke="#141a0e" stroke-width="1.5"/></g>`});
+  return`<svg class="scene" viewBox="0 0 400 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2a1f"/><stop offset=".45" stop-color="#4b5536"/><stop offset=".75" stop-color="#c0703a"/><stop offset="1" stop-color="#f2a65a"/></linearGradient><radialGradient id="glow" cx=".5" cy="1" r=".6"><stop offset="0" stop-color="#ffd59a" stop-opacity=".9"/><stop offset="1" stop-color="#ffd59a" stop-opacity="0"/></radialGradient></defs>
+  <rect width="400" height="220" fill="url(#sky)"/><ellipse cx="248" cy="140" rx="170" ry="70" fill="url(#glow)"/><circle cx="248" cy="132" r="15" fill="#ffd28a"/>
+  <path d="M0,150 Q60,128 120,142 T240,138 T400,134 V220 H0Z" fill="#3a4229"/><path d="M0,162 Q80,148 170,158 T400,152 V220 H0Z" fill="#262d1a"/>${tr}
+  <g transform="translate(128,100) scale(1.1)" fill="#10150b"><path d="M3 14.5 L22 3 L41 14.5Z"/><rect x="7" y="13" width="30" height="19"/><g stroke="#10150b" stroke-width="2.4"><line x1="13" y1="31" x2="8" y2="62"/><line x1="31" y1="31" x2="36" y2="62"/><line x1="9.5" y1="48" x2="34.5" y2="48"/></g><rect x="11" y="18" width="22" height="5" fill="#e8a060" opacity=".55"/></g>
+  <path d="M0,182 Q100,170 200,178 T400,174 V220 H0Z" fill="#161b0f"/></svg>`;
+}
+function moon(){const syn=29.530588853,ref=Date.UTC(2000,0,6,18,14),age=(((Date.now()-ref)/DAY)%syn+syn)%syn,lit=Math.round((1-Math.cos(2*Math.PI*age/syn))/2*100);
+  const n=age<1.85?'New moon':age<5.54?'Waxing crescent':age<9.23?'First quarter':age<12.92?'Waxing gibbous':age<16.61?'Full moon':age<20.3?'Waning gibbous':age<23.99?'Last quarter':age<27.68?'Waning crescent':'New moon';return{n,lit}}
+const tm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+function viewHome(){
+  const h=new Date().getHours(),greet=h<12?'Good morning':h<17?'Good afternoon':'Good evening';
+  const w=windFor(null),mo=moon(),now=Date.now();
+  const sun=(S.fx?.ranch?.sun||[]).find(x=>x.set+30*6e4>now)||(S.fx?.ranch?.sun||[])[0];
+  const spots=Object.values(S.spots).map(s=>{const ww=windFor(s);return{s,w:ww,r:rate(s,ww),p:pressure(s)}});
+  const ws={g:3,o:1,m:.5,b:-2},ps={g:1,r:-1,b:-1.5};
+  const top=spots.filter(x=>x.r.k==='g'||x.r.k==='o').sort((a,b)=>(ws[b.r.k]+ps[b.p.k])-(ws[a.r.k]+ps[a.p.k])||(b.p.days-a.p.days)).slice(0,4);
+  const rest=spots.filter(x=>x.p.k!=='g').length,last=Object.values(S.visits).sort((a,b)=>b.t-a.t)[0];
+  return`<section class="hero">${scene()}<div class="brand">${LOGO}<h1>${esc(S.settings.name&&S.settings.name!=='Ranch Spot Book'?S.settings.name:'The Blind Book')}</h1><p>${greet}. Here's the ranch today.</p></div></section>
+  <div class="brief">
+   <div class="bx"><h2>Wind at the ranch ${S.fx&&!S.manual?'· '+ago(S.fx.at):''}</h2><div class="big">${!w?'Loading…':w.calm?'Calm':'Out of the '+DNAME[dirName(w.dir)]}</div>
+    <div class="meta" style="font-size:16px">${w&&!w.calm?`${w.spd} mph${w.gust?', gusts '+w.gust:''}`:''}${w&&w.temp!=null?' · '+w.temp+'°F':''}${!S.fx&&!S.manual?'Open with signal to load live wind.':''}</div>
+    <div class="go" style="grid-template-columns:1fr"><button data-t="spots">See which spots it favors</button></div></div>
+   <div class="bx"><h2>Sun and moon</h2>${sun?`<div class="rowx"><span>First light</span><b>${tm(sun.rise-30*6e4)}</b></div><div class="rowx"><span>Sunrise</span><b>${tm(sun.rise)}</b></div><div class="rowx"><span>Sunset</span><b>${tm(sun.set)}</b></div><div class="rowx"><span>Last light</span><b>${tm(sun.set+30*6e4)}</b></div>`:'<p class="small">Sunrise and sunset load with the wind.</p>'}<div class="rowx"><span>Moon</span><b>${mo.n}, ${mo.lit}% lit</b></div></div>
+   <div class="bx"><h2>Best spots right now</h2>${!spots.length?'<p class="small">Add your blinds to see which ones fit today\'s wind.</p><div class="go" style="grid-template-columns:1fr"><button class="pri" data-t="spots">Add your first spot</button></div>':top.length?top.map(x=>`<button class="best" data-a="edit" data-id="${esc(x.s.id)}">${miniRing(x.s,x.w)}<span><b>${esc(x.s.name)}</b><br><span class="small"><span class="${x.r.k}">${x.r.t}</span> · <span class="${x.p.k}">${x.p.t}</span></span></span></button>`).join(''):'<p class="small">No spot has a good wind right now. Check the hourly forecast on the Spots tab.</p>'}</div>
+   <div class="bx"><h2>Hunting pressure</h2><div class="rowx"><span>Spots</span><b>${spots.length}</b></div><div class="rowx"><span>Resting or over-used</span><b class="${rest?'r':''}">${rest}</b></div><div class="rowx"><span>Sits in the last 30 days</span><b>${Object.values(S.visits).filter(v=>now-v.t<30*DAY).length}</b></div>
+    ${last?`<div class="rowx"><span>Last sit</span><b>${esc(S.spots[last.spot]?.name||'Deleted spot')}, ${agoDay(last.t)}</b></div>`:''}</div>
+  </div>
+  <div class="go"><button class="pri" data-t="spots">My spots</button><button data-t="map">Map</button><button data-a="logq">Log a visit</button></div>`;
 }
 function viewSpots(){
   const all=Object.values(S.spots);
