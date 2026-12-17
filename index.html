@@ -73,6 +73,14 @@ body.notop .top{display:none}body.home nav{display:none}
 .go button{min-height:52px;font-weight:600}
 .best{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;background:none;padding:8px 0;min-height:52px}
 .best:first-of-type{border-top:0}
+.out{display:grid;gap:12px}
+.oday{border-top:1px solid var(--line);padding-top:10px}.oday:first-of-type{border-top:0;padding-top:0}
+.oday h3{font:600 15px Barlow;color:var(--mute);margin-bottom:6px}
+.sc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.scb{border-radius:12px;padding:8px 10px;border:1.5px solid currentColor}
+.scb .n{font:700 30px/1 "Barlow Condensed";}.scb .l{font-size:14px;font-weight:600}
+.scb ul{margin:6px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--ink)}.scb li{padding:1px 0}.scb li::before{content:attr(data-s);display:inline-block;width:14px;font-weight:700}
+.chipsc{font-weight:600;white-space:nowrap}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
 .bar select{width:auto}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:12px}
@@ -219,12 +227,12 @@ async function refresh(quiet){
     for(let i=0;i<locs.length;i+=50){
       const ch=locs.slice(i,i+50);
       const u='https://api.open-meteo.com/v1/forecast?latitude='+ch.map(l=>l.lat.toFixed(5)).join(',')+'&longitude='+ch.map(l=>l.lon.toFixed(5)).join(',')+
-        '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&wind_speed_unit=mph&temperature_unit=fahrenheit&timeformat=unixtime&timezone=GMT&daily=sunrise,sunset&forecast_days=3';
+        '&current=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,pressure_msl,cloud_cover,precipitation&wind_speed_unit=mph&temperature_unit=fahrenheit&timeformat=unixtime&timezone=auto&daily=sunrise,sunset,temperature_2m_max,temperature_2m_min,precipitation_sum&past_days=1&forecast_days=4';
       const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);let j=await r.json();if(!Array.isArray(j))j=[j];
       j.forEach((d,k)=>{const c=d.current,h=d.hourly,cut=Date.now()-36e5;
         const o={cur:{dir:c.wind_direction_10m,spd:Math.round(c.wind_speed_10m),gust:Math.round(c.wind_gusts_10m),temp:Math.round(c.temperature_2m),ms:c.time*1000},
           hours:h.time.map((t,n)=>({ms:t*1000,dir:h.wind_direction_10m[n],spd:Math.round(h.wind_speed_10m[n]),gust:Math.round(h.wind_gusts_10m[n]),temp:Math.round(h.temperature_2m[n])})).filter(x=>x.ms>=cut).slice(0,54)};
-        if(ch[k].id.startsWith('p:')){o.sun=(d.daily?.sunrise||[]).map((r,n)=>({rise:r*1000,set:d.daily.sunset[n]*1000}));out.props[ch[k].id.slice(2)]=o}else out.spots[ch[k].id]=o});
+        if(ch[k].id.startsWith('p:')){o.days=dayStats(d);o.sun=(d.daily?.sunrise||[]).map((r,n)=>({rise:r*1000,set:d.daily.sunset[n]*1000}));out.props[ch[k].id.slice(2)]=o}else out.spots[ch[k].id]=o});
     }
     S.fx=out;try{localStorage.setItem('spotbook-fx',JSON.stringify(out))}catch(e){}
   }catch(e){if(!quiet)flash(S.fx?'No signal for live wind. Showing the last forecast you loaded.':'Could not get live wind. Check your signal, or set the wind by hand.')}
@@ -324,7 +332,59 @@ function scene(){
   <g transform="translate(128,100) scale(1.1)" fill="#10150b"><path d="M3 14.5 L22 3 L41 14.5Z"/><rect x="7" y="13" width="30" height="19"/><g stroke="#10150b" stroke-width="2.4"><line x1="13" y1="31" x2="8" y2="62"/><line x1="31" y1="31" x2="36" y2="62"/><line x1="9.5" y1="48" x2="34.5" y2="48"/></g><rect x="11" y="18" width="22" height="5" fill="#e8a060" opacity=".55"/></g>
   <path d="M0,182 Q100,170 200,178 T400,174 V220 H0Z" fill="#161b0f"/></svg>`;
 }
-function moon(){const syn=29.530588853,ref=Date.UTC(2000,0,6,18,14),age=(((Date.now()-ref)/DAY)%syn+syn)%syn,lit=Math.round((1-Math.cos(2*Math.PI*age/syn))/2*100);
+function dayStats(d){
+  const h=d.hourly,dl=d.daily;if(!dl?.time||!h?.pressure_msl)return[];
+  const T=h.time.map(t=>t*1000);
+  const rng=(arr,a,b)=>T.map((t,i)=>t>=a&&t<=b?arr[i]:null).filter(v=>v!=null);
+  const at=(arr,ms)=>{let bi=-1,bd=Infinity;T.forEach((t,i)=>{const x=Math.abs(t-ms);if(x<bd){bd=x;bi=i}});return bd<2*36e5?arr[bi]:null};
+  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  const prime=(arr,r,st)=>[...rng(arr,r-36e5,r+3*36e5),...rng(arr,st-3*36e5,st+36e5)];
+  return dl.time.map((t,i)=>{const rise=dl.sunrise[i]*1000,set=dl.sunset[i]*1000,w=prime(h.wind_speed_10m,rise,set),g=prime(h.wind_gusts_10m,rise,set),pr=prime(h.precipitation,rise,set);
+    return{rise,set,tmax:dl.temperature_2m_max[i],tmin:dl.temperature_2m_min[i],rain:dl.precipitation_sum[i]||0,wind:avg(w),gust:g.length?Math.max(...g):null,primeRain:pr.reduce((a,b)=>a+(b||0),0),
+      p0:at(h.pressure_msl,rise),pPrev:at(h.pressure_msl,rise-12*36e5),cloud:avg(rng(h.cloud_cover,rise,set)),ok:w.length>=4}});
+}
+/* Daily ratings: common field rules of thumb used by hunting biologists and guides. Weighted, base 5, clamped 1 to 10. */
+function season(ms,kind){
+  const d=new Date(ms),m=d.getMonth()+1,day=d.getDate(),md=m*100+day;
+  if(kind==='deer'){if(md>=1210||md<=110)return[2,'Peak rut window for this region'];if(md>=1120)return[1,'Pre-rut: bucks starting to move'];if(md<=131)return[.5,'Late rut and post-rut'];if(md>=1001)return[.5,'Fall feeding patterns'];return[0,'']}
+  if(md>=1220||md<=228)return[1.5,'Coyote breeding season: very territorial'];if(md>=301&&md<=531)return[.5,'Pup season: distress sounds work'];if(md>=1001)return[1,'Young coyotes dispersing, easy to call'];return[-1,'Summer: coyotes call poorly']}
+function rateDay(x,prev,kind){
+  if(!x||!x.ok)return null;
+  const R=[];const add=(v,t)=>{if(v&&t)R.push({v,t})};
+  const mph=x.wind,hot=x.tmax>=85,mo=moon(x.rise);
+  const [sv,st]=season(x.rise,kind);add(sv,st);
+  if(kind==='deer'){
+    if(mph<=3)add(.5,'Calm at dawn and dusk');else if(mph<=10)add(1,`Light wind at prime times (${Math.round(mph)} mph)`);else if(mph<=15)add(-.5,`Breezy at prime times (${Math.round(mph)} mph)`);else if(mph<=20)add(-1.5,`Windy at prime times (${Math.round(mph)} mph): deer hold tight`);else add(-2.5,`Very windy (${Math.round(mph)} mph): deer bed down`);
+  }else{
+    if(mph<=8)add(2,`Light wind (${Math.round(mph)} mph): calls carry, scent stays put`);else if(mph<=12)add(1,`Moderate wind (${Math.round(mph)} mph)`);else if(mph<=18)add(-1.5,`Windy (${Math.round(mph)} mph): calls get lost`);else add(-3,`Too windy to call well (${Math.round(mph)} mph)`);
+  }
+  if(x.gust>28)add(-.5,`Gusts to ${Math.round(x.gust)} mph`);
+  if(prev&&x.tmax!=null&&prev.tmax!=null){const dt=x.tmax-prev.tmax;
+    if(dt<=-10)add(kind==='deer'?2:1.5,`Cold front: ${Math.round(-dt)}°F cooler than yesterday`);else if(dt<=-5)add(1,`Cooler than yesterday by ${Math.round(-dt)}°F`);else if(dt>=8)add(-1,`Warming trend: ${Math.round(dt)}°F hotter than yesterday`)}
+  if(x.tmin<=40)add(kind==='deer'?.5:1.5,`Cold morning (${Math.round(x.tmin)}°F)`);else if(kind==='coyote'&&x.tmin<=50)add(.5,`Cool morning (${Math.round(x.tmin)}°F)`);
+  if(hot)add(-1.5,`Hot afternoon (${Math.round(x.tmax)}°F): animals move only at first light`);
+  if(x.p0!=null&&x.pPrev!=null){const dp=x.p0-x.pPrev,inhg=(x.p0*0.02953).toFixed(2);
+    if(dp>=2)add(1.5,`Pressure rising after a front (${inhg} inHg)`);else if(dp<=-3)add(kind==='deer'?.5:1,`Pressure falling fast: animals feed ahead of the storm`);else if(x.p0>=1020)add(1,`High, steady pressure (${inhg} inHg)`);else if(x.p0<1008)add(-.5,`Low pressure (${inhg} inHg)`)}
+  if(x.primeRain>=2)add(kind==='deer'?-1:-1.5,'Rain during prime hours');else if(prev&&prev.rain>=3&&x.rain<1)add(1,'First dry day after rain: animals moving');
+  if(kind==='coyote'&&x.cloud>=70)add(.5,'Overcast: coyotes stay active later');
+  if(mo.lit>=90)add(kind==='deer'?-.5:-.5,'Full moon: more night activity');else if(mo.lit<=10)add(.5,'New moon: more daylight movement');
+  const sc=Math.max(1,Math.min(10,Math.round(4.5+R.reduce((a,b)=>a+b.v,0)*0.8)));
+  return{sc,R:R.sort((a,b)=>Math.abs(b.v)-Math.abs(a.v))};
+}
+function outlook(pid){
+  const ds=S.fx?.props?.[pid]?.days||[];const today=new Date();today.setHours(0,0,0,0);
+  const out=[];ds.forEach((x,i)=>{if(x.set>=today.getTime()&&out.length<3)out.push({x,deer:rateDay(x,ds[i-1],'deer'),coy:rateDay(x,ds[i-1],'coyote')})});return out;
+}
+const sk=n=>n>=7?'g':n>=4?'o':'b';
+function scoreBox(r,label,full){if(!r)return`<div class="scb m"><div class="l">${label}</div><div class="small">Not enough forecast yet</div></div>`;
+  return`<div class="scb ${sk(r.sc)}"><div class="l">${label}</div><div class="n">${r.sc}<span style="font-size:16px">/10</span></div>${full?`<ul>${r.R.slice(0,4).map(z=>`<li data-s="${z.v>0?'+':'−'}">${esc(z.t)}</li>`).join('')}</ul>`:`<div class="small" style="color:var(--ink)">${esc(r.R[0]?.t||'')}</div>`}</div>`}
+function viewOutlook(){
+  const o=outlook(S.cur);
+  if(!o.length)return`<div class="bx"><h2>Hunting outlook</h2><p class="small">The daily deer and coyote ratings load with the forecast. Open the app with signal.</p></div>`;
+  return`<div class="bx" style="grid-column:1/-1"><h2>Hunting outlook for the property</h2><div class="out">${o.map((d,i)=>`<div class="oday"><h3>${i===0?'Today':new Date(d.x.rise).toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})}</h3><div class="sc">${scoreBox(d.deer,'Deer',i===0)}${scoreBox(d.coy,'Coyotes',i===0)}</div></div>`).join('')}</div>
+  <p class="small" style="margin:10px 0 0">Scores weigh wind at dawn and dusk, fronts and barometric pressure, temperature swings, rain, moon phase, and the season (rut for deer, breeding season for coyotes). They follow common rules of thumb from biologists and guides, so use them as a guide, not a guarantee.</p></div>`;
+}
+function moon(t){const syn=29.530588853,ref=Date.UTC(2000,0,6,18,14),age=((((t??Date.now())-ref)/DAY)%syn+syn)%syn,lit=Math.round((1-Math.cos(2*Math.PI*age/syn))/2*100);
   const n=age<1.85?'New moon':age<5.54?'Waxing crescent':age<9.23?'First quarter':age<12.92?'Waxing gibbous':age<16.61?'Full moon':age<20.3?'Waning gibbous':age<23.99?'Last quarter':age<27.68?'Waning crescent':'New moon';return{n,lit}}
 const tm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
 function viewToday(){
@@ -336,7 +396,7 @@ function viewToday(){
   const top=spots.filter(x=>x.r.k==='g'||x.r.k==='o').sort((a,b)=>(ws[b.r.k]+ps[b.p.k])-(ws[a.r.k]+ps[a.p.k])||(b.p.days-a.p.days)).slice(0,4);
   const ids=new Set(spots.map(x=>x.s.id)),vis=Object.values(S.visits).filter(v=>ids.has(v.spot)),rest=spots.filter(x=>x.p.k!=='g').length,last=vis.sort((a,b)=>b.t-a.t)[0],pr=P();
   return`<div class="phead">${thumb(pr)}<div><h1>${esc(pr.name)}</h1><p>${greet}. Here's ${esc(pr.name)} today.</p></div></div>
-  <div class="brief" style="margin-top:0">
+  <div class="brief" style="margin-top:0">${viewOutlook()}
    <div class="bx"><h2>Wind at the ranch ${S.fx&&!S.manual?'· '+ago(S.fx.at):''}</h2><div class="big">${!w?'Loading…':w.calm?'Calm':'Out of the '+DNAME[dirName(w.dir)]}</div>
     <div class="meta" style="font-size:16px">${w&&!w.calm?`${w.spd} mph${w.gust?', gusts '+w.gust:''}`:''}${w&&w.temp!=null?' · '+w.temp+'°F':''}${!S.fx&&!S.manual?'Open with signal to load live wind.':''}</div>
     <div class="go" style="grid-template-columns:1fr"><button data-t="spots">See which spots it favors</button></div></div>
@@ -351,7 +411,7 @@ function viewHome(){
   const ps=Object.values(S.props).sort((a,b)=>a.name.localeCompare(b.name));
   return`<section class="hero">${scene()}<div class="brand">${LOGO}<h1>The Blind Book</h1><p>${ps.length?'Pick a property to hunt.':'Start by outlining your first property.'}</p></div></section>
   <div class="plist">${ps.map(p=>{const n=Object.values(S.spots).filter(s=>s.prop===p.id).length,o=S.fx?.props?.[p.id]?.cur,ac=acres(p.outline);
-   return`<button class="prop" data-a="openprop" data-id="${esc(p.id)}">${thumb(p)}<span><h3>${esc(p.name)}</h3><span class="small">${n} spot${n===1?'':'s'}${ac?' · '+Math.round(ac).toLocaleString()+' acres':''}</span>${o?`<span class="small">Wind now: ${DNAME[dirName(o.dir)]} ${o.spd} mph</span>`:''}</span></button>`}).join('')}
+   return`<button class="prop" data-a="openprop" data-id="${esc(p.id)}">${thumb(p)}<span><h3>${esc(p.name)}</h3><span class="small">${n} spot${n===1?'':'s'}${ac?' · '+Math.round(ac).toLocaleString()+' acres':''}</span>${o?`<span class="small">Wind now: ${DNAME[dirName(o.dir)]} ${o.spd} mph</span>`:''}${(()=>{const t=outlook(p.id)[0];return t&&t.deer&&t.coy?`<span class="small">Today: <span class="chipsc ${sk(t.deer.sc)}">Deer ${t.deer.sc}/10</span> · <span class="chipsc ${sk(t.coy.sc)}">Coyotes ${t.coy.sc}/10</span></span>`:''})()}</span></button>`}).join('')}
    <button class="prop addp" data-a="newprop"><svg class="thumb" viewBox="0 0 84 68" style="background:none"><path d="M42 20v28M28 34h28" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg><span>Add a property<span class="small" style="font-weight:400">Outline the ranch on the satellite map</span></span></button></div>`;
 }
 /* property editor */
